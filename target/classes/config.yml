@@ -1,0 +1,32 @@
+performance:
+  async-save: true
+  save-interval-ticks: 6000
+  cache-clean-interval: 12000
+addons:
+  citizens: false
+  mythicmobs: false
+  modelengine: false
+  party: "none"
+gui:
+  enabled: true
+  click-sound: "none"
+  glass-material: "GRAY_STAINED_GLASS_PANE"
+  custom-model-data: 0
+  glass-name: " "
+  glass-lore: []
+progressbar:
+  enabled: true
+  full-char: "■"
+  empty-char: "□"
+  length: 20
+  color-full: "&a"
+  color-empty: "&7"
+npc:
+  default-type: "NONE"
+logging:
+  debug: true
+  papi-log: false
+i18n:
+  default-locale: "en"
+  fallback-locale: "en"
+  respect-client-locale: true

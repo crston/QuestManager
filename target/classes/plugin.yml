@@ -1,0 +1,15 @@
+name: QuestManager
+main: com.gmail.bobason01.questmanager.QuestManagerPlugin
+version: 1.1
+api-version: 1.13
+author: crston
+softdepend: [PlaceholderAPI]
+commands:
+  questmanager:
+    description: QuestManager main command
+    aliases: [qm]
+    usage: /questmanager <subcommand>
+    permission: questmanager.admin
+permissions:
+  questmanager.admin:
+    default: op

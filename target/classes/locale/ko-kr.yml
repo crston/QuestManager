@@ -1,0 +1,42 @@
+prefix: "&b[Quest] "
+
+usage:
+  setlang: "&cUsage: /questmanager setlang <player> <lang>"
+  create: "&cUsage: /questmanager create <id>"
+  edit: "&cUsage: /questmanager edit <id>"
+  delete: "&cUsage: /questmanager delete <id>"
+
+error:
+  player-only: "&cThis command can only be used by players."
+  player-not-found: "&cPlayer not found: {0}"
+  unknown-lang: "&cUnknown language: {0}"
+  quest-exists: "&cQuest already exists: {1}"
+  quest-not-found: "&cQuest not found: {1}"
+  quest-create-fail: "&cQuest creation failed: {0}"
+  no-pending-delete: "&7No pending quest deletion."
+
+quest:
+  start: "{0}Started quest '{1}'!"
+  deleted: "{0}Quest '{1}' deleted."
+
+lang:
+  changed-self: "{0}Language changed to {1}."
+  changed-other: "&aChanged {0}'s language to {1}."
+
+confirm:
+  delete: "{0}Are you sure? &cType /questmanager confirm &eto confirm deletion."
+
+edit:
+  not-implemented: "&7Editor GUI not implemented yet. (Planned Addon)"
+
+help:
+  header: "&b===== QuestManager Commands ====="
+  reload: "&e/questmanager reload &7- Reload configuration and language files"
+  setlang: "&e/questmanager setlang <player> <lang> &7- Change language"
+  create: "&e/questmanager create <id> &7- Create a quest"
+  edit: "&e/questmanager edit <id> &7- Edit a quest"
+  delete: "&e/questmanager delete <id> &7- Delete a quest (confirmation required)"
+  confirm: "&e/questmanager confirm &7- Confirm deletion"
+  debug: "&e/questmanager debug &7- Show active quests"
+
+reload: "{0}Config and language files reloaded."
