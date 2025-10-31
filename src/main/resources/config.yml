@@ -1,32 +1,26 @@
-performance:
-  async-save: true
-  save-interval-ticks: 6000
-  cache-clean-interval: 12000
-addons:
-  citizens: false
-  mythicmobs: false
-  modelengine: false
-  party: "none"
-gui:
-  enabled: true
-  click-sound: "none"
-  glass-material: "GRAY_STAINED_GLASS_PANE"
-  custom-model-data: 0
-  glass-name: " "
-  glass-lore: []
+# ==========================================================
+# QuestManager - 메인 설정 파일
+# ==========================================================
+
+# 진행도 표시바 (PlaceholderAPI용)
 progressbar:
-  enabled: true
+  length: 20
   full-char: "■"
   empty-char: "□"
-  length: 20
   color-full: "&a"
   color-empty: "&7"
-npc:
-  default-type: "NONE"
-logging:
-  debug: true
-  papi-log: false
-i18n:
-  default-locale: "en"
-  fallback-locale: "en"
-  respect-client-locale: true
+
+# 성능 모드 (NORMAL / HIGH / ULTRA)
+performance-mode: NORMAL
+
+# NPC 제공자 (예: none, citizens, corenpc 등)
+npc-provider: none
+
+# 데이터 I/O 스레드 풀 크기
+io-thread-pool: 4
+
+# 자동 진행도 저장 주기 (tick 단위, 20tick = 1초)
+autosave-interval: 6000
+
+# 로그 상세도 (INFO / DEBUG)
+log-level: INFO

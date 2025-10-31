@@ -78,6 +78,10 @@ public final class QuestManager {
         return questCache.get(id);
     }
 
+    public Set<String> getQuestIds() {
+        return Collections.unmodifiableSet(questCache.keySet());
+    }
+
     // ------------------------------------------------------
     // Progress Handling
     // ------------------------------------------------------
@@ -102,7 +106,8 @@ public final class QuestManager {
 
         QuestProgress progress = getProgress(player, questId);
         progress.reset();
-        player.sendMessage(plugin.getMessageManager().format("quest.start", def.getDisplayName()));
+        player.sendMessage(plugin.getMessageManager().format("ko", "quest.start",
+                plugin.getMessageManager().get("prefix"), def.getDisplayName()));
     }
 
     public void completeQuest(Player player, String questId) {
@@ -113,19 +118,20 @@ public final class QuestManager {
             RewardExecutor.executeSequentially(player,
                     def.getStage(progress.getCurrentStageId()).getRewards(), 1L);
         }
-        player.sendMessage(plugin.getMessageManager().format("quest.complete", def != null ? def.getDisplayName() : questId));
+        player.sendMessage(plugin.getMessageManager().format("ko", "quest.complete",
+                def != null ? def.getDisplayName() : questId));
     }
 
     public void failQuest(Player player, String questId) {
         QuestProgress progress = getProgress(player, questId);
         progress.markFailed();
-        player.sendMessage(plugin.getMessageManager().format("quest.fail", questId));
+        player.sendMessage(plugin.getMessageManager().format("ko", "quest.fail", questId));
     }
 
     public void cancelQuest(Player player, String questId) {
         Map<String, QuestProgress> map = progressCache.get(player.getUniqueId());
         if (map != null) map.remove(questId);
-        player.sendMessage(plugin.getMessageManager().format("quest.cancel", questId));
+        player.sendMessage(plugin.getMessageManager().format("ko", "quest.cancel", questId));
     }
 
     public void gotoStage(Player player, String questId, String stageId) {
@@ -140,7 +146,7 @@ public final class QuestManager {
     }
 
     // ------------------------------------------------------
-    // Block Event Example (for success conditions)
+    // Event Example
     // ------------------------------------------------------
 
     public void handleBlockBreak(Player p, Material type) {
@@ -209,7 +215,7 @@ public final class QuestManager {
     }
 
     // ------------------------------------------------------
-    // Utility
+    // Debug & Utility
     // ------------------------------------------------------
 
     public void debug(Player player) {
@@ -220,10 +226,6 @@ public final class QuestManager {
                     " / Completed: " + qp.isCompleted() + " / Failed: " + qp.isFailed());
         }
     }
-
-    // ------------------------------------------------------
-    // Player Cache Cleanup
-    // ------------------------------------------------------
 
     public void clearPlayer(UUID uuid) {
         if (uuid == null) return;

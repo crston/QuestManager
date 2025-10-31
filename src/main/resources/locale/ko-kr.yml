@@ -1,42 +1,46 @@
-prefix: "&b[Quest] "
-
-usage:
-  setlang: "&cUsage: /questmanager setlang <player> <lang>"
-  create: "&cUsage: /questmanager create <id>"
-  edit: "&cUsage: /questmanager edit <id>"
-  delete: "&cUsage: /questmanager delete <id>"
-
-error:
-  player-only: "&cThis command can only be used by players."
-  player-not-found: "&cPlayer not found: {0}"
-  unknown-lang: "&cUnknown language: {0}"
-  quest-exists: "&cQuest already exists: {1}"
-  quest-not-found: "&cQuest not found: {1}"
-  quest-create-fail: "&cQuest creation failed: {0}"
-  no-pending-delete: "&7No pending quest deletion."
-
-quest:
-  start: "{0}Started quest '{1}'!"
-  deleted: "{0}Quest '{1}' deleted."
-
-lang:
-  changed-self: "{0}Language changed to {1}."
-  changed-other: "&aChanged {0}'s language to {1}."
-
-confirm:
-  delete: "{0}Are you sure? &cType /questmanager confirm &eto confirm deletion."
-
-edit:
-  not-implemented: "&7Editor GUI not implemented yet. (Planned Addon)"
+prefix: "&b[QuestManager]&f"
 
 help:
-  header: "&b===== QuestManager Commands ====="
-  reload: "&e/questmanager reload &7- Reload configuration and language files"
-  setlang: "&e/questmanager setlang <player> <lang> &7- Change language"
-  create: "&e/questmanager create <id> &7- Create a quest"
-  edit: "&e/questmanager edit <id> &7- Edit a quest"
-  delete: "&e/questmanager delete <id> &7- Delete a quest (confirmation required)"
-  confirm: "&e/questmanager confirm &7- Confirm deletion"
-  debug: "&e/questmanager debug &7- Show active quests"
+  header: "&7==== &bQuestManager 명령어 도움말 &7===="
+  reload: "&f/questmanager reload &7- 설정 및 퀘스트 파일 새로고침"
+  setlang: "&f/questmanager setlang <플레이어> <언어> &7- 언어 변경"
+  create: "&f/questmanager create <퀘스트ID> &7- 새 퀘스트 시작"
+  edit: "&f/questmanager edit <퀘스트ID> &7- 퀘스트 편집"
+  delete: "&f/questmanager delete <퀘스트ID> &7- 퀘스트 삭제 요청"
+  confirm: "&f/questmanager confirm &7- 마지막 삭제 명령어 확정"
+  debug: "&f/questmanager debug &7- 플레이어 진행 상태 출력"
 
-reload: "{0}Config and language files reloaded."
+usage:
+  setlang: "&c사용법: /questmanager setlang <플레이어> <언어>"
+  create: "&c사용법: /questmanager create <퀘스트ID>"
+  edit: "&c사용법: /questmanager edit <퀘스트ID>"
+  delete: "&c사용법: /questmanager delete <퀘스트ID>"
+
+error:
+  player-only: "&c이 명령어는 플레이어만 사용할 수 있습니다."
+  player-not-found: "&c플레이어를 찾을 수 없습니다: {0}"
+  unknown-lang: "&c알 수 없는 언어 코드입니다: {0}"
+  quest-exists: "&c이미 존재하는 퀘스트입니다: {1}"
+  quest-not-found: "&c해당 퀘스트를 찾을 수 없습니다: {1}"
+  quest-create-fail: "&c퀘스트 생성 실패: {0}"
+  no-pending-delete: "&7삭제 대기 중인 퀘스트가 없습니다."
+
+confirm:
+  delete: "&e정말 삭제하시겠습니까? &f/questmanager confirm &7입력 시 삭제됩니다."
+
+lang:
+  changed-self: "&a언어가 &f{1}&a(으)로 변경되었습니다."
+  changed-other: "&a{0}&f의 언어를 &f{1}&a(으)로 변경했습니다."
+
+reload: "&a설정과 언어 파일을 새로고침했습니다."
+
+quest:
+  start: "&a퀘스트 '{1}'이(가) 시작되었습니다!"
+  complete: "&b퀘스트 '{1}' 완료!"
+  fail: "&c퀘스트 '{1}' 실패!"
+  cancel: "&7퀘스트 '{1}'이(가) 취소되었습니다."
+  deleted: "&c퀘스트 '{1}'이(가) 삭제되었습니다."
+  invalid: "&c잘못된 퀘스트입니다."
+
+debug:
+  header: "&7===== 퀘스트 진행 상태 ====="
