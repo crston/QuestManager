@@ -1,30 +1,26 @@
 package com.gmail.bobason01.questmanager.core.papi;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
-import com.gmail.bobason01.questmanager.core.quest.*;
-import com.gmail.bobason01.questmanager.core.variable.VariableManager;
+import com.gmail.bobason01.questmanager.core.quest.QuestDefinition;
+import com.gmail.bobason01.questmanager.core.quest.StageProgress;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
+import java.util.*;
+import java.util.stream.Collectors;
 
-/**
- * QuestManager PlaceholderAPI 확장
- * 모든 플레이어 상태, 퀘스트 메타, 변수, 리더보드, NPC, 디버그 정보 제공
- */
 public final class QuestPAPIExpansion extends PlaceholderExpansion {
-
     private final QuestManagerPlugin plugin;
-    private final QuestManager core;
-
-    private static final SimpleDateFormat TIME_FMT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
+    private static final SimpleDateFormat FMT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
 
     public QuestPAPIExpansion(QuestManagerPlugin plugin) {
         this.plugin = plugin;
-        this.core = plugin.getCore();
     }
 
     @Override
@@ -49,171 +45,171 @@ public final class QuestPAPIExpansion extends PlaceholderExpansion {
 
     @Override
     public String onPlaceholderRequest(Player player, @NotNull String params) {
-        if (player == null || core == null) return "";
-
+        if (player == null) return "";
         try {
-            params = params.toLowerCase(Locale.ROOT);
+            String p = params.trim();
+            String lower = p.toLowerCase(Locale.ROOT);
 
-            // ===== 플레이어 기본 상태 =====
-            if (params.equals("player_active")) {
-                return String.valueOf(plugin.getActiveQuestCount(player));
-            }
-            if (params.equals("player_completed")) {
-                return String.valueOf(plugin.getCompletedQuestCount(player));
-            }
-            if (params.equals("player_points")) {
-                return String.valueOf(plugin.getPlayerPoints(player));
-            }
+            if (lower.equals("tps")) return String.format(Locale.ROOT, "%.2f", plugin.getTPS());
+            if (lower.equals("online")) return String.valueOf(Bukkit.getOnlinePlayers().size());
+            if (lower.equals("quests_loaded") || lower.equals("quest_count")) return String.valueOf(plugin.core().all().size());
+            if (lower.equals("now")) return FMT.format(new Date());
 
-            // ===== 퀘스트 스테이지 / 진행도 =====
-            if (params.startsWith("player_stage_")) {
-                String questId = params.substring("player_stage_".length());
-                return plugin.getPlayerStage(player, questId);
-            }
-            if (params.startsWith("player_progress_")) {
-                String[] split = params.split("_", 4);
-                if (split.length >= 4) {
-                    String questId = split[2];
-                    String stageId = split[3];
-                    StageProgress sp = core.getStageProgress(player, questId, stageId);
-                    if (sp != null)
-                        return String.format("%.0f / %.0f", sp.getCurrent(), sp.getMax()); // ← 공백 포함
-                }
-                return "0 / 0"; // ← 공백 포함
+            if (lower.startsWith("quest_exists_")) {
+                String id = p.substring("quest_exists_".length());
+                return plugin.core().getQuest(id) != null ? "1" : "0";
             }
 
-            // ===== 퀘스트 메타 =====
-            if (params.startsWith("quest_name_")) {
-                String questId = params.substring("quest_name_".length());
-                return plugin.getQuestName(questId);
-            }
-            if (params.startsWith("quest_lore_")) {
-                String questId = params.substring("quest_lore_".length());
-                return plugin.getQuestLore(questId);
-            }
-            if (params.startsWith("quest_status_")) {
-                String questId = params.substring("quest_status_".length());
-                return plugin.getQuestStatus(player, questId);
+            if (lower.startsWith("quest_name_")) {
+                String id = p.substring("quest_name_".length());
+                QuestDefinition d = plugin.core().getQuest(id);
+                return d != null ? safe(d.getName()) : "";
             }
 
-            // ===== 변수 =====
-            if (params.startsWith("var_")) {
-                String varId = params.substring("var_".length());
-                Object v = VariableManager.get(player, varId);
-                return v == null ? "0" : String.valueOf(v);
+            if (lower.startsWith("quest_lore_")) {
+                String id = p.substring("quest_lore_".length());
+                QuestDefinition d = plugin.core().getQuest(id);
+                return d != null ? String.join("\n", d.getLore()) : "";
             }
 
-            // ===== 리더보드 =====
-            if (params.startsWith("top_points_") && params.endsWith("_value")) {
-                String[] parts = params.split("_");
-                if (parts.length >= 4) {
-                    int rank = parseIntSafe(parts[2]);
-                    return String.valueOf(plugin.getTopPoints(rank));
-                }
-            }
-            if (params.startsWith("top_points_")) {
-                int rank = parseIntSafe(params.substring("top_points_".length()));
-                return plugin.getTopPlayerByPoints(rank);
-            }
-            if (params.startsWith("top_completed_")) {
-                int rank = parseIntSafe(params.substring("top_completed_".length()));
-                return "N/A";
+            if (lower.startsWith("quest_icon_")) {
+                String id = p.substring("quest_icon_".length());
+                QuestDefinition d = plugin.core().getQuest(id);
+                return d != null && d.getIcon() != null ? d.getIcon().name() : "BOOK";
             }
 
-            // ===== 퀘스트 시간 =====
-            if (params.startsWith("quest_duration_")) {
-                String questId = params.substring("quest_duration_".length());
-                QuestProgress qp = core.getProgress(player, questId);
-                if (qp != null)
-                    return formatDuration(qp.getDuration());
-            }
-            if (params.startsWith("quest_cooldown_")) {
-                String questId = params.substring("quest_cooldown_".length());
-                return "0s"; // 쿨타임 시스템 미구현 시 기본값
+            if (lower.startsWith("quest_cooldown_")) {
+                String id = p.substring("quest_cooldown_".length());
+                QuestDefinition d = plugin.core().getQuest(id);
+                return d != null ? String.valueOf(d.getCooldown()) : "0";
             }
 
-            // ===== NPC (애드온 연동용) =====
-            if (params.startsWith("npc_like_")) {
-                String npcId = params.substring("npc_like_".length());
-                return plugin.getNpcProvider().equals("none")
-                        ? "N/A"
-                        : "0";
-            }
-            if (params.startsWith("npc_visible_")) {
-                String npcId = params.substring("npc_visible_".length());
-                return plugin.getNpcProvider().equals("none")
-                        ? "false"
-                        : "true";
+            if (lower.startsWith("quest_stagecount_")) {
+                String id = p.substring("quest_stagecount_".length());
+                QuestDefinition d = plugin.core().getQuest(id);
+                return d != null ? String.valueOf(d.getStages().size()) : "0";
             }
 
-            // ===== 성능/디버그 =====
-            if (params.equals("tps")) {
-                return String.format("%.2f", plugin.getTPS());
-            }
-            if (params.equals("perf_mode")) {
-                return plugin.getPerformanceMode();
-            }
-            if (params.equals("events_sampled")) {
-                return String.valueOf(plugin.getEventSampleCount());
-            }
-
-            // ===== 추가 기록용 (시간 표시) =====
-            if (params.startsWith("player_firststart_") ||
-                    params.startsWith("player_laststart_") ||
-                    params.startsWith("player_lastcomplete_") ||
-                    params.startsWith("player_lastfail_")) {
-                return TIME_FMT.format(new Date());
+            if (lower.startsWith("quest_id_by_name_")) {
+                String name = p.substring("quest_id_by_name_".length());
+                String target = ChatColor.stripColor(name).toLowerCase(Locale.ROOT);
+                QuestDefinition d = plugin.core().all().stream().filter(q -> {
+                    String n = q.getName();
+                    if (n == null) return false;
+                    return ChatColor.stripColor(n).toLowerCase(Locale.ROOT).equals(target);
+                }).findFirst().orElse(null);
+                return d != null ? safe(d.getId()) : "";
             }
 
-            // ===== 시각적 ProgressBar (config 기반) =====
-            if (params.startsWith("progressbar_")) {
-                String[] split = params.split("_");
-                if (split.length >= 3) {
-                    String questId = split[1];
-                    String stageId = split[2];
-                    StageProgress sp = core.getStageProgress(player, questId, stageId);
-                    if (sp == null) return "";
-                    double ratio = sp.getProgressPercent() / 100.0;
-                    int length = plugin.getConfig().getInt("progressbar.length", 20);
-                    String full = plugin.getConfig().getString("progressbar.full-char", "■");
-                    String empty = plugin.getConfig().getString("progressbar.empty-char", "□");
-                    String colorFull = plugin.getConfig().getString("progressbar.color-full", "&a");
-                    String colorEmpty = plugin.getConfig().getString("progressbar.color-empty", "&7");
-                    int filled = (int) Math.round(length * ratio);
-                    StringBuilder bar = new StringBuilder();
-                    for (int i = 0; i < length; i++) {
-                        if (i < filled) bar.append(colorFull).append(full);
-                        else bar.append(colorEmpty).append(empty);
+            if (lower.startsWith("quest_name_by_id_")) {
+                String id = p.substring("quest_name_by_id_".length());
+                QuestDefinition d = plugin.core().getQuest(id);
+                return d != null ? safe(d.getName()) : "";
+            }
+
+            if (lower.startsWith("stage_current_")) {
+                String[] sp = p.split("_", 3);
+                if (sp.length >= 3) {
+                    String[] pair = sp[2].split(":", 2);
+                    if (pair.length == 2) {
+                        StageProgress st = plugin.core().getStageProgress(player, pair[0], pair[1]);
+                        if (st != null) return String.valueOf((long) st.getCurrent());
                     }
-                    return bar.toString().replace('&', '§');
                 }
+                return "0";
             }
 
-        } catch (Throwable ignored) {
-        }
+            if (lower.startsWith("stage_max_")) {
+                String[] sp = p.split("_", 3);
+                if (sp.length >= 3) {
+                    String[] pair = sp[2].split(":", 2);
+                    if (pair.length == 2) {
+                        StageProgress st = plugin.core().getStageProgress(player, pair[0], pair[1]);
+                        if (st != null) return String.valueOf((long) st.getMax());
+                    }
+                }
+                return "0";
+            }
+
+            if (lower.startsWith("stage_percent_")) {
+                String[] sp = p.split("_", 3);
+                if (sp.length >= 3) {
+                    String[] pair = sp[2].split(":", 2);
+                    if (pair.length == 2) {
+                        StageProgress st = plugin.core().getStageProgress(player, pair[0], pair[1]);
+                        if (st != null) return String.format(Locale.ROOT, "%.0f", st.getProgressPercent());
+                    }
+                }
+                return "0";
+            }
+
+            if (lower.startsWith("progressbar_")) {
+                String[] sp = p.split("_", 3);
+                if (sp.length >= 3) {
+                    String[] pair = sp[2].split(":", 2);
+                    if (pair.length == 2) {
+                        StageProgress st = plugin.core().getStageProgress(player, pair[0], pair[1]);
+                        if (st == null) return "";
+                        double ratio = Math.max(0, Math.min(100.0, st.getProgressPercent())) / 100.0;
+                        int length = plugin.getConfig().getInt("progressbar.length", 20);
+                        String full = plugin.getConfig().getString("progressbar.full-char", "■");
+                        String empty = plugin.getConfig().getString("progressbar.empty-char", "□");
+                        String colorFull = plugin.getConfig().getString("progressbar.color-full", "&a").replace('&', '§');
+                        String colorEmpty = plugin.getConfig().getString("progressbar.color-empty", "&7").replace('&', '§');
+                        int filled = (int) Math.round(length * ratio);
+                        StringBuilder bar = new StringBuilder(length * 4);
+                        for (int i = 0; i < length; i++) {
+                            bar.append(i < filled ? colorFull + full : colorEmpty + empty);
+                        }
+                        return bar.toString();
+                    }
+                }
+                return "";
+            }
+
+            if (lower.equals("player_level")) return String.valueOf(player.getLevel());
+            if (lower.equals("player_world")) return player.getWorld().getName();
+
+            if (lower.startsWith("player_has_")) {
+                String[] sp = p.split("_", 3);
+                if (sp.length >= 3) {
+                    String[] pair = sp[2].split(":", 2);
+                    if (pair.length == 2) {
+                        try {
+                            Material m = Material.valueOf(pair[0].toUpperCase(Locale.ROOT));
+                            int amt = Integer.parseInt(pair[1]);
+                            int need = amt;
+                            for (ItemStack is : player.getInventory().getStorageContents()) {
+                                if (is == null) continue;
+                                if (is.getType() == m) {
+                                    need -= is.getAmount();
+                                    if (need <= 0) return "1";
+                                }
+                            }
+                            return "0";
+                        } catch (Throwable ignored) {
+                            return "0";
+                        }
+                    }
+                }
+                return "0";
+            }
+
+            if (lower.equals("quest_ids")) {
+                List<String> ids = plugin.core().all().stream().map(QuestDefinition::getId).filter(Objects::nonNull).collect(Collectors.toList());
+                return String.join(",", ids);
+            }
+
+            if (lower.startsWith("quest_has_stage_")) {
+                String id = p.substring("quest_has_stage_".length());
+                QuestDefinition d = plugin.core().getQuest(id);
+                return d != null && !d.getStages().isEmpty() ? "1" : "0";
+            }
+        } catch (Throwable ignored) {}
         return "";
     }
 
-    // ---------------------------
-    // Utils
-    // ---------------------------
-
-    private int parseIntSafe(String s) {
-        try {
-            return Integer.parseInt(s);
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    private String formatDuration(long ms) {
-        long s = ms / 1000;
-        long m = s / 60;
-        long h = m / 60;
-        s %= 60;
-        m %= 60;
-        if (h > 0) return String.format("%dh %dm %ds", h, m, s);
-        if (m > 0) return String.format("%dm %ds", m, s);
-        return s + "s";
+    private static String safe(String s) {
+        return s == null ? "" : s;
     }
 }

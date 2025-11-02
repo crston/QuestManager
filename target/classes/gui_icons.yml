@@ -1,0 +1,218 @@
+# ============================================================
+# QuestManager - gui_icons.yml
+# 완전한 예시 구현 (2025 버전)
+# GUI용 아이콘 정의, 모든 GUI에서 재사용 가능
+# 각 아이콘은 캐시되어 성능 손실 없이 즉시 렌더링됨
+# ============================================================
+
+# ------------------------------------------------------------
+# 공용 데코 (GUI 테두리 / 배경)
+# ------------------------------------------------------------
+decor:
+  glass:
+    material: GRAY_STAINED_GLASS_PANE
+    name: " "
+  disabled:
+    material: BLACK_STAINED_GLASS_PANE
+    name: " "
+  highlight:
+    material: LIGHT_BLUE_STAINED_GLASS_PANE
+    name: "&b선택됨"
+
+# ------------------------------------------------------------
+# 네비게이션 버튼
+# ------------------------------------------------------------
+nav:
+  next:
+    material: ARROW
+    name: "&e다음 페이지"
+    lore:
+      - "&7클릭하여 다음 페이지로 이동"
+  prev:
+    material: ARROW
+    name: "&e이전 페이지"
+    lore:
+      - "&7클릭하여 이전 페이지로 이동"
+  back:
+    material: BARRIER
+    name: "&c뒤로가기"
+    lore:
+      - "&7이전 메뉴로 돌아가기"
+  close:
+    material: BARRIER
+    name: "&c닫기"
+    lore:
+      - "&7GUI를 닫습니다."
+
+# ------------------------------------------------------------
+# 메인 퀘스트 목록 GUI
+# ------------------------------------------------------------
+quest-list:
+  title: "&b퀘스트 목록"
+  background: decor.glass
+  create:
+    material: EMERALD
+    name: "&a새 퀘스트 생성"
+    lore:
+      - "&7클릭하여 새 퀘스트를 만듭니다."
+  search:
+    material: OAK_SIGN
+    name: "&e검색"
+    lore:
+      - "&7이름 또는 설명으로 퀘스트를 검색합니다."
+  sort:
+    material: COMPARATOR
+    name: "&b정렬 순서"
+    lore:
+      - "&7클릭하여 정렬 방식을 변경"
+  quest:
+    default-icon: BOOK
+    name-format: "&f%name%"
+    lore-format:
+      - "&7%lore%"
+      - "&8쿨타임: &f%cooldown%s"
+      - "&8스테이지: &f%stages%개"
+    progress-bar:
+      full: "&a■"
+      empty: "&7□"
+      length: 20
+
+# ------------------------------------------------------------
+# 퀘스트 편집 GUI
+# ------------------------------------------------------------
+quest-edit:
+  title: "&e퀘스트 편집: &f%quest%"
+  name:
+    material: NAME_TAG
+    name: "&e퀘스트 이름 변경"
+    lore:
+      - "&7현재 이름: &f%name%"
+      - "&7클릭하여 새 이름 입력"
+  lore:
+    material: PAPER
+    name: "&e설명 편집"
+    lore:
+      - "&7현재 줄 수: &f%lines%"
+      - "&7클릭하여 ';'로 구분된 줄 입력"
+  icon:
+    material: BOOK
+    name: "&e아이콘 변경"
+    lore:
+      - "&7GUI에서 직접 아이콘을 선택하거나"
+      - "&7명령어를 통해 지정할 수 있습니다."
+  stages:
+    material: REPEATER
+    name: "&e스테이지 관리"
+    lore:
+      - "&7스테이지를 추가하거나 수정합니다."
+  delete:
+    material: BARRIER
+    name: "&c퀘스트 삭제"
+    lore:
+      - "&7클릭 시 삭제 확인 창이 열립니다."
+  save:
+    material: EMERALD_BLOCK
+    name: "&a저장"
+    lore:
+      - "&7현재 변경 사항을 저장합니다."
+  back:
+    material: ARROW
+    name: "&e뒤로가기"
+    lore:
+      - "&7퀘스트 목록으로 돌아갑니다."
+
+# ------------------------------------------------------------
+# 스테이지 편집 GUI
+# ------------------------------------------------------------
+stage-edit:
+  title: "&6스테이지 편집: &f%stage%"
+  create:
+    material: SLIME_BALL
+    name: "&a새 스테이지 추가"
+  delete:
+    material: BARRIER
+    name: "&c스테이지 삭제"
+  condition:
+    material: CLOCK
+    name: "&e조건 편집"
+  reward:
+    material: CHEST
+    name: "&a보상 편집"
+  action:
+    material: REDSTONE
+    name: "&d행동 편집"
+  back:
+    material: ARROW
+    name: "&e뒤로가기"
+
+# ------------------------------------------------------------
+# 리더보드 GUI
+# ------------------------------------------------------------
+leader:
+  title: "&a퀘스트 리더보드"
+  entry:
+    material: PLAYER_HEAD
+    name: "&f%player%"
+    lore:
+      - "&7완료한 퀘스트: &e%completed%"
+      - "&7포인트: &b%points%"
+  sort:
+    material: COMPARATOR
+    name: "&e정렬 순서 변경"
+    lore:
+      - "&7현재: &f%order%"
+  search:
+    material: OAK_SIGN
+    name: "&e플레이어 검색"
+    lore:
+      - "&7닉네임으로 리더보드를 검색합니다."
+  back:
+    material: ARROW
+    name: "&e메인으로 돌아가기"
+
+# ------------------------------------------------------------
+# 언어 선택 GUI
+# ------------------------------------------------------------
+lang:
+  title: "&b언어 선택"
+  item:
+    ko-kr:
+      material: PAPER
+      name: "&f한국어"
+      lore:
+        - "&7클릭하여 한국어로 변경"
+    en-us:
+      material: PAPER
+      name: "&fEnglish"
+      lore:
+        - "&7Click to switch to English"
+  current:
+    material: WRITABLE_BOOK
+    name: "&b현재 언어: &f%lang%"
+  back:
+    material: ARROW
+    name: "&e뒤로가기"
+
+# ------------------------------------------------------------
+# 확장용 아이콘 (기타 GUI, 애드온용)
+# ------------------------------------------------------------
+extra:
+  loading:
+    material: CLOCK
+    name: "&7로딩 중..."
+  confirm:
+    material: LIME_DYE
+    name: "&a확인"
+  cancel:
+    material: RED_DYE
+    name: "&c취소"
+  info:
+    material: KNOWLEDGE_BOOK
+    name: "&e정보"
+    lore:
+      - "&7추가 정보가 여기에 표시됩니다."
+  locked:
+    material: IRON_DOOR
+    name: "&8잠김"
+    lore:
+      - "&7잠금 해제 조건을 충족해야 합니다."

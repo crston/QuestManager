@@ -1,234 +1,167 @@
 package com.gmail.bobason01.questmanager.core.quest;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
-import com.gmail.bobason01.questmanager.core.reward.RewardExecutor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Collectors;
 
-/**
- * QuestManager
- * 전체 퀘스트 관리 및 진행도 처리 핵심 클래스
- *  - 퀘스트 로드 / 저장 / 삭제
- *  - 플레이어 진행 캐시 관리
- *  - 비동기 IO 최적화 설계
- */
 public final class QuestManager {
 
-    private static QuestManager instance;
-
     private final QuestManagerPlugin plugin;
-    private final Map<String, QuestDefinition> questCache = new ConcurrentHashMap<>();
-    private final Map<UUID, Map<String, QuestProgress>> progressCache = new ConcurrentHashMap<>();
-
-    private final File questFolder;
-    private final File progressFolder;
+    private final QuestRepository repo;
+    private final QuestProgressStore store;
+    private final Map<UUID, Set<String>> playerIndex = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, Map<String, QuestProgress>> playerCache = new ConcurrentHashMap<>();
 
     public QuestManager(QuestManagerPlugin plugin) {
         this.plugin = plugin;
-        this.questFolder = new File(plugin.getDataFolder(), "quests");
-        this.progressFolder = new File(plugin.getDataFolder(), "progress");
-
-        if (!questFolder.exists()) questFolder.mkdirs();
-        if (!progressFolder.exists()) progressFolder.mkdirs();
-
-        loadAll();
-        instance = this;
+        this.repo = plugin.repo();
+        this.store = plugin.progress();
     }
 
-    public static QuestManager getInstance() {
-        return instance;
+    public QuestManager(QuestManagerPlugin plugin, QuestRepository repo) {
+        this.plugin = plugin;
+        this.repo = repo != null ? repo : plugin.repo();
+        this.store = plugin.progress();
     }
 
-    // ------------------------------------------------------
-    // Quest IO
-    // ------------------------------------------------------
-
-    public void loadAll() {
-        questCache.clear();
-        File[] files = questFolder.listFiles((dir, name) -> name.endsWith(".yml"));
-        if (files == null) return;
-
-        for (File file : files) {
-            try {
-                YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-                QuestDefinition def = new QuestDefinition(file.getName().replace(".yml", ""), cfg);
-                questCache.put(def.getId(), def);
-            } catch (Exception e) {
-                Bukkit.getLogger().warning("[QuestManager] Failed to load quest file: " + file.getName());
-            }
-        }
-        Bukkit.getLogger().info("[QuestManager] Loaded " + questCache.size() + " quests.");
-    }
-
-    public void deleteQuest(String questId) {
-        questCache.remove(questId);
-        File file = new File(questFolder, questId + ".yml");
-        if (file.exists()) file.delete();
-        Bukkit.getLogger().info("[QuestManager] Deleted quest: " + questId);
+    public Collection<QuestDefinition> all() {
+        return repo.all();
     }
 
     public QuestDefinition getQuest(String id) {
-        return questCache.get(id);
+        if (id == null) return null;
+        return repo.get(id);
     }
 
-    public Set<String> getQuestIds() {
-        return Collections.unmodifiableSet(questCache.keySet());
+    public boolean deleteQuest(String id) {
+        if (id == null || repo.get(id) == null) return false;
+        repo.delete(id);
+        return true;
     }
 
-    // ------------------------------------------------------
-    // Progress Handling
-    // ------------------------------------------------------
-
-    public QuestProgress getProgress(Player player, String questId) {
-        Map<String, QuestProgress> quests =
-                progressCache.computeIfAbsent(player.getUniqueId(), k -> new ConcurrentHashMap<>());
-        return quests.computeIfAbsent(questId, id -> new QuestProgress(player.getUniqueId(), id));
-    }
-
-    public Collection<QuestProgress> getAllProgress(Player player) {
-        Map<String, QuestProgress> map = progressCache.get(player.getUniqueId());
-        return map != null ? map.values() : Collections.emptyList();
-    }
-
-    public void startQuest(Player player, String questId) {
-        QuestDefinition def = getQuest(questId);
-        if (def == null) {
-            player.sendMessage(plugin.getMessageManager().get("quest.invalid"));
-            return;
+    public Collection<QuestProgress> getAllProgress(Player p) {
+        if (p == null) return Collections.emptyList();
+        UUID u = p.getUniqueId();
+        List<QuestDefinition> defs = new ArrayList<>(repo.all());
+        if (defs.isEmpty()) return Collections.emptyList();
+        Set<String> idx = playerIndex.computeIfAbsent(u, k -> ConcurrentHashMap.newKeySet());
+        List<QuestProgress> list = new ArrayList<>(defs.size());
+        for (QuestDefinition d : defs) {
+            if (d == null || d.getId() == null) continue;
+            QuestProgress qp = store.get(u, d.getId().toLowerCase(Locale.ROOT));
+            idx.add(d.getId().toLowerCase(Locale.ROOT));
+            list.add(qp);
         }
-
-        QuestProgress progress = getProgress(player, questId);
-        progress.reset();
-        player.sendMessage(plugin.getMessageManager().format("ko", "quest.start",
-                plugin.getMessageManager().get("prefix"), def.getDisplayName()));
+        return list;
     }
 
-    public void completeQuest(Player player, String questId) {
-        QuestProgress progress = getProgress(player, questId);
-        progress.markCompleted();
-        QuestDefinition def = getQuest(questId);
-        if (def != null && def.getStage(progress.getCurrentStageId()) != null) {
-            RewardExecutor.executeSequentially(player,
-                    def.getStage(progress.getCurrentStageId()).getRewards(), 1L);
-        }
-        player.sendMessage(plugin.getMessageManager().format("ko", "quest.complete",
-                def != null ? def.getDisplayName() : questId));
+    public QuestProgress getProgress(Player p, String questId) {
+        if (p == null || questId == null) return null;
+        UUID u = p.getUniqueId();
+        String q = questId.toLowerCase(Locale.ROOT);
+        playerIndex.computeIfAbsent(u, k -> ConcurrentHashMap.newKeySet()).add(q);
+        return store.get(u, q);
     }
 
-    public void failQuest(Player player, String questId) {
-        QuestProgress progress = getProgress(player, questId);
-        progress.markFailed();
-        player.sendMessage(plugin.getMessageManager().format("ko", "quest.fail", questId));
-    }
-
-    public void cancelQuest(Player player, String questId) {
-        Map<String, QuestProgress> map = progressCache.get(player.getUniqueId());
-        if (map != null) map.remove(questId);
-        player.sendMessage(plugin.getMessageManager().format("ko", "quest.cancel", questId));
-    }
-
-    public void gotoStage(Player player, String questId, String stageId) {
-        QuestProgress progress = getProgress(player, questId);
-        progress.setStage(stageId);
-    }
-
-    public StageProgress getStageProgress(Player player, String questId, String stageId) {
-        QuestProgress qp = getProgress(player, questId);
+    public StageProgress getStageProgress(Player p, String questId, String stageId) {
+        QuestProgress qp = getProgress(p, questId);
         if (qp == null) return null;
-        return qp.getStageProgress(stageId);
+        double cur = qp.getProgress();
+        double max = 0;
+        return new StageProgress(stageId, cur, max);
     }
 
-    // ------------------------------------------------------
-    // Event Example
-    // ------------------------------------------------------
-
-    public void handleBlockBreak(Player p, Material type) {
-        Map<String, QuestProgress> map = progressCache.get(p.getUniqueId());
-        if (map == null) return;
-
-        for (QuestProgress qp : map.values()) {
-            if (qp.isCompleted() || qp.isFailed()) continue;
-            QuestDefinition def = questCache.get(qp.getQuestId());
-            if (def == null) continue;
-            QuestStage st = def.getStage(qp.getCurrentStageId());
-            if (st == null) continue;
-
-            boolean matches = false;
-            double required = 0;
-
-            for (var c : st.getSuccessConditions()) {
-                String s = c.toString().toUpperCase(Locale.ROOT);
-                if (s.contains(">=")) {
-                    String[] parts = s.split(">=");
-                    String left = parts[0].trim();
-                    String right = parts[1].trim();
-                    try {
-                        Material m = Material.matchMaterial(left);
-                        if (m != null && m == type) {
-                            matches = true;
-                            required = Double.parseDouble(right);
-                            break;
-                        }
-                    } catch (Exception ignored) {}
-                }
-            }
-
-            if (!matches) continue;
-            StageProgress sp = qp.getStageProgress(st.getId());
-            if (sp.getMax() != required) sp.setProgress(sp.getCurrent(), required);
-            sp.increment(1);
-            if (sp.isCompleted()) completeQuest(p, qp.getQuestId());
-        }
+    public void saveProgress(UUID player) {
+        if (player == null) return;
+        store.save(player);
     }
-
-    // ------------------------------------------------------
-    // Data Persistence
-    // ------------------------------------------------------
 
     public void saveAllProgressSync() {
-        for (var entry : progressCache.entrySet()) {
-            UUID uuid = entry.getKey();
-            for (QuestProgress qp : entry.getValue().values()) {
-                try {
-                    File f = new File(progressFolder, uuid.toString() + "-" + qp.getQuestId() + ".yml");
-                    YamlConfiguration cfg = new YamlConfiguration();
-                    cfg.set("stage", qp.getCurrentStageId());
-                    cfg.set("completed", qp.isCompleted());
-                    cfg.set("failed", qp.isFailed());
-                    for (StageProgress sp : qp.getAllStages()) {
-                        cfg.set("progress." + sp.getStageId() + ".current", sp.getCurrent());
-                        cfg.set("progress." + sp.getStageId() + ".max", sp.getMax());
-                        cfg.set("progress." + sp.getStageId() + ".completed", sp.isCompleted());
-                        cfg.set("progress." + sp.getStageId() + ".failed", sp.isFailed());
-                    }
-                    cfg.save(f);
-                } catch (IOException ignored) {}
+        store.saveAll();
+    }
+
+    public void clearPlayer(UUID id) {
+        if (id == null) return;
+        playerIndex.remove(id);
+    }
+
+    public void shutdown() {
+        try { store.saveAll(); } catch (Throwable ignored) {}
+        playerIndex.clear();
+    }
+
+    public void handleBlockBreak(Player p, Material type) {
+        if (p == null || !p.isOnline()) return;
+        UUID u = p.getUniqueId();
+        Set<String> ids = playerIndex.getOrDefault(u, Collections.emptySet());
+        if (ids.isEmpty()) return;
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            boolean changed = false;
+            for (String qid : ids) {
+                QuestDefinition def = repo.get(qid);
+                if (def == null) continue;
+                boolean listens = false;
+                List<QuestStage> stages = def.getStages();
+                for (QuestStage s : stages) {
+                    if (s == null) continue;
+                    String ev = s.getEvent() == null ? "" : s.getEvent().toUpperCase(Locale.ROOT);
+                    if (ev.equals("BLOCK_BREAK")) { listens = true; break; }
+                }
+                if (!listens) continue;
+                QuestProgress qp = store.get(u, qid);
+                qp.increment(1);
+                changed = true;
+            }
+            if (changed) store.save(u);
+        });
+    }
+
+    public List<String> questIds() {
+        return repo.all().stream()
+                .map(QuestDefinition::getId)
+                .filter(Objects::nonNull)
+                .map(s -> s.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toList());
+    }
+
+    public int getPoints(UUID uuid) {
+        Map<String, QuestProgress> map = playerCache.get(uuid);
+        if (map == null || map.isEmpty()) return 0;
+
+        int total = 0;
+        for (QuestProgress qp : map.values()) {
+            try {
+                if (qp.isCompleted()) {
+                    QuestDefinition def = plugin.repo().get(qp.getQuestId());
+                    if (def != null) total += def.getRewardPoints();
+                }
+            } catch (Exception ignored) {
             }
         }
+        return total;
     }
 
-    // ------------------------------------------------------
-    // Debug & Utility
-    // ------------------------------------------------------
+    public int getCompletedCount(UUID uuid) {
+        Map<String, QuestProgress> map = playerCache.get(uuid);
+        if (map == null || map.isEmpty()) return 0;
 
-    public void debug(Player player) {
-        Collection<QuestProgress> progresses = getAllProgress(player);
-        player.sendMessage("§e[QuestManager] Active Quests: " + progresses.size());
-        for (QuestProgress qp : progresses) {
-            player.sendMessage("§7- " + qp.getQuestId() + " / " + qp.getCurrentStageId() +
-                    " / Completed: " + qp.isCompleted() + " / Failed: " + qp.isFailed());
+        int count = 0;
+        for (QuestProgress qp : map.values()) {
+            try {
+                if (qp.isCompleted()) count++;
+            } catch (Exception ignored) {
+            }
         }
+        return count;
     }
 
-    public void clearPlayer(UUID uuid) {
-        if (uuid == null) return;
-        progressCache.remove(uuid);
+    public Map<String, QuestProgress> getProgresses(UUID uuid) {
+        return playerCache.computeIfAbsent(uuid, id -> new HashMap<>());
     }
 }

@@ -1,0 +1,137 @@
+# ============================================================
+# QuestManager - messages.yml
+# 단일 언어 전용 버전 (언어 시스템 없음)
+# ============================================================
+
+prefix: "&b[QuestManager]&r "
+admin-prefix: "&c[Admin]&r "
+
+# ------------------------------------------------------------
+# 시스템 메시지
+# ------------------------------------------------------------
+system:
+  enabled: "%prefix%플러그인이 활성화되었습니다."
+  disabled: "%prefix%플러그인이 비활성화되었습니다."
+  reload: "%prefix%설정이 다시 로드되었습니다."
+  saving: "%prefix%모든 데이터를 저장 중입니다..."
+  saved: "%prefix%저장 완료!"
+  error: "%prefix%&c오류가 발생했습니다. 콘솔을 확인하세요."
+  noperm: "%prefix%&c권한이 없습니다."
+  notfound: "%prefix%&c대상을 찾을 수 없습니다: &f%id%"
+  player-only: "%prefix%&c이 명령어는 플레이어만 사용할 수 있습니다."
+  console-only: "%prefix%&c이 명령어는 콘솔에서만 사용할 수 있습니다."
+  invalid-args: "%prefix%&c인수가 잘못되었습니다."
+
+# ------------------------------------------------------------
+# 퀘스트 메시지
+# ------------------------------------------------------------
+quest:
+  start: "%prefix%&a퀘스트 시작: &f%quest%"
+  complete: "%prefix%&e퀘스트 완료: &f%quest%"
+  fail: "%prefix%&c퀘스트 실패: &f%quest%"
+  cancel: "%prefix%&7퀘스트가 취소되었습니다."
+  cooldown: "%prefix%&7쿨타임 남음: &f%time%"
+  progress: "%prefix%&7진행도: &e%current% / %max%"
+  stage-start: "%prefix%&a스테이지 시작: &f%stage%"
+  stage-complete: "%prefix%&b스테이지 완료!"
+  reward: "%prefix%&a보상 획득: &f%reward%"
+  already-active: "%prefix%&7이미 진행 중인 퀘스트입니다."
+  locked: "%prefix%&c이 퀘스트는 아직 잠겨 있습니다."
+
+# ------------------------------------------------------------
+# 관리자 / 편집 메시지
+# ------------------------------------------------------------
+editor:
+  open: "%admin-prefix%퀘스트 편집 GUI를 열었습니다."
+  created: "%admin-prefix%새 퀘스트 생성: &e%id%"
+  deleted: "%admin-prefix%퀘스트 삭제 완료: &c%id%"
+  name-changed: "%admin-prefix%이름 변경: &a%name%"
+  lore-changed: "%admin-prefix%설명 변경 완료."
+  icon-changed: "%admin-prefix%아이콘 변경 완료."
+  stage-added: "%admin-prefix%새 스테이지 추가: &f%stage%"
+  stage-removed: "%admin-prefix%스테이지 삭제: &c%stage%"
+  saved: "%admin-prefix%변경 사항이 저장되었습니다."
+  confirm-delete: "%admin-prefix%정말 삭제하시겠습니까? &c/questmanager delete confirm"
+  cancel: "%admin-prefix%작업이 취소되었습니다."
+  back: "%admin-prefix%이전 메뉴로 돌아갑니다."
+
+# ------------------------------------------------------------
+# 플레이어 알림
+# ------------------------------------------------------------
+notify:
+  join: "%prefix%환영합니다, &a%player%&f! 진행 중인 퀘스트: &e%active%개"
+  quit: "%prefix%진행 상태가 저장되었습니다."
+  daily-reset: "%prefix%&b일일 퀘스트가 초기화되었습니다!"
+  complete: "%prefix%&e%quest% &f완료! &a보상 수령!"
+  fail: "%prefix%&c%quest% &f실패했습니다..."
+  stage-progress: "%prefix%&7스테이지 진행률: &e%percent%%% 완료"
+  variable-changed: "%prefix%변수 &b%variable% &f가 &e%value%&f(으)로 변경되었습니다."
+
+# ------------------------------------------------------------
+# GUI 관련 메시지
+# ------------------------------------------------------------
+gui:
+  title:
+    quest-list: "&b퀘스트 목록"
+    quest-edit: "&e퀘스트 편집: &f%quest%"
+    stage-edit: "&6스테이지 편집: &f%stage%"
+    leader: "&a리더보드"
+  button:
+    create: "&a새 퀘스트 생성"
+    delete: "&c삭제"
+    edit: "&e편집"
+    back: "&e뒤로가기"
+    next: "&e다음 페이지"
+    prev: "&e이전 페이지"
+    confirm: "&a확인"
+    cancel: "&c취소"
+    close: "&c닫기"
+  search:
+    prompt: "%prefix%검색어를 입력하세요:"
+    result-none: "%prefix%&7검색 결과가 없습니다."
+  tooltip:
+    edit: "&7클릭하여 퀘스트를 수정합니다."
+    delete: "&7클릭 시 삭제 확인창이 열립니다."
+    create: "&7새 퀘스트를 생성합니다."
+    info: "&7세부 정보를 확인합니다."
+
+# ------------------------------------------------------------
+# 리더보드 메시지
+# ------------------------------------------------------------
+leader:
+  header: "&b===== 퀘스트 리더보드 ====="
+  entry: "&7%rank%. &f%player% &8- &e%points%점"
+  empty: "&7리더보드 데이터가 없습니다."
+  footer: "&b============================"
+  updated: "%prefix%리더보드가 갱신되었습니다."
+  search:
+    prompt: "%prefix%검색할 플레이어 이름을 입력하세요."
+    no-result: "%prefix%검색 결과가 없습니다."
+
+# ------------------------------------------------------------
+# 디버그 / 성능 모니터링
+# ------------------------------------------------------------
+debug:
+  cache:
+    quests: "%prefix%캐시된 퀘스트 수: &a%quests%"
+    progress: "%prefix%저장된 진행도 수: &a%progress%"
+  performance:
+    tps: "%prefix%TPS: &a%tps%"
+    threads: "%prefix%비동기 스레드: &a%threads%"
+  reload-time: "%prefix%리로드 완료 (&e%ms%ms&f)"
+  papi-refresh: "%prefix%PlaceholderAPI 캐시 갱신 완료."
+
+# ------------------------------------------------------------
+# 커맨드 도움말
+# ------------------------------------------------------------
+help:
+  header: "&b==== QuestManager 명령어 ===="
+  entries:
+    - "&e/quest &7- 퀘스트 목록 GUI 열기"
+    - "&e/quests &7- 자기 퀘스트 GUI 열기"
+    - "&e/questmanager create <id> &7- 새 퀘스트 생성"
+    - "&e/questmanager edit <id> &7- 퀘스트 편집"
+    - "&e/questmanager delete <id> &7- 퀘스트 삭제"
+    - "&e/questmanager reload &7- 설정/메시지 리로드"
+    - "&e/questmanager debug &7- 디버그 정보 출력"
+  footer: "&b============================"

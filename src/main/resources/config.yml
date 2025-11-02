@@ -1,26 +1,106 @@
-# ==========================================================
-# QuestManager - 메인 설정 파일
-# ==========================================================
+io-thread-pool: 4
+performance:
+  mode: normal
 
-# 진행도 표시바 (PlaceholderAPI용)
+gui:
+  global:
+    default-flags: [HIDE_ATTRIBUTES, HIDE_ENCHANTS, HIDE_UNBREAKABLE]
+  main:
+    size: 54
+    title: "&bQuest Manager"
+    items:
+      sort:
+        slots: [3]
+        material: COMPASS
+        model: 0
+        name: "&fSort"
+        lore: ["&7Toggle order"]
+        movable: false
+      search:
+        slots: [5]
+        material: OAK_SIGN
+        model: 0
+        name: "&fSearch"
+        lore: ["&7Type in chat"]
+        movable: false
+      leaderboard:
+        slots: [8]
+        material: PLAYER_HEAD
+        model: 0
+        name: "&fLeaderboard"
+        lore: []
+        movable: false
+      prev-page:
+        slots: [45]
+        material: ARROW
+        model: 0
+        name: "&fPrev"
+        lore: []
+        movable: false
+      next-page:
+        slots: [53]
+        material: ARROW
+        model: 0
+        name: "&fNext"
+        lore: []
+        movable: false
+      quest-slot:
+        slots: [10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42]
+        material: AIR
+        model: 0
+        name: ""
+        lore: []
+        movable: false
+  leaderboard:
+    size: 54
+    title: "&bLeaderboard"
+    items:
+      back:
+        slots: [0]
+        material: BARRIER
+        model: 0
+        name: "&cBack"
+        lore: []
+        movable: false
+      sort:
+        slots: [4]
+        material: COMPASS
+        model: 0
+        name: "&fSort"
+        lore: []
+        movable: false
+      search:
+        slots: [8]
+        material: OAK_SIGN
+        model: 0
+        name: "&fSearch"
+        lore: []
+        movable: false
+      prev-page:
+        slots: [45]
+        material: ARROW
+        model: 0
+        name: "&fPrev"
+        lore: []
+        movable: false
+      next-page:
+        slots: [53]
+        material: ARROW
+        model: 0
+        name: "&fNext"
+        lore: []
+        movable: false
+      player-head:
+        slots: [10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42]
+        material: AIR
+        model: 0
+        name: ""
+        lore: []
+        movable: false
 progressbar:
   length: 20
   full-char: "■"
   empty-char: "□"
   color-full: "&a"
   color-empty: "&7"
-
-# 성능 모드 (NORMAL / HIGH / ULTRA)
-performance-mode: NORMAL
-
-# NPC 제공자 (예: none, citizens, corenpc 등)
-npc-provider: none
-
-# 데이터 I/O 스레드 풀 크기
-io-thread-pool: 4
-
-# 자동 진행도 저장 주기 (tick 단위, 20tick = 1초)
 autosave-interval: 6000
-
-# 로그 상세도 (INFO / DEBUG)
-log-level: INFO

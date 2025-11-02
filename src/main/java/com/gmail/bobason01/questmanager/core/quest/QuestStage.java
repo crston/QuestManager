@@ -1,74 +1,81 @@
 package com.gmail.bobason01.questmanager.core.quest;
 
-import com.gmail.bobason01.questmanager.core.condition.ConditionNode;
-import com.gmail.bobason01.questmanager.core.condition.ConditionParser;
-import com.gmail.bobason01.questmanager.core.reward.Reward;
 import org.bukkit.configuration.ConfigurationSection;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.*;
 
+/**
+ * QuestStage
+ * 퀘스트의 각 단계(Stage) 정의
+ * - 조건, 보상, 액션, 이벤트 단위 관리
+ * - YAML / SQLite 양쪽 호환
+ */
 public final class QuestStage {
-    private final String questId;
-    private final String id;
-    private final String name;
-    private final String event;
-    private final List<String> lore;
-    private final List<ConditionNode> startConditions;
-    private final List<ConditionNode> successConditions;
-    private final List<ConditionNode> failConditions;
-    private final List<Reward> rewards;
-    public QuestStage(String questId, String id, String name, String event, List<String> lore, List<ConditionNode> start, List<ConditionNode> success, List<ConditionNode> fail, List<Reward> rewards) {
-        this.questId = questId; this.id = id; this.name = name; this.event = event; this.lore = lore; this.startConditions = start; this.successConditions = success; this.failConditions = fail; this.rewards = rewards;
+
+    private int index;
+    private String name;
+    private String event;
+    private List<String> startConditions = new ArrayList<>();
+    private List<String> successConditions = new ArrayList<>();
+    private List<String> failConditions = new ArrayList<>();
+    private List<String> rewards = new ArrayList<>();
+    private List<String> actions = new ArrayList<>();
+
+    public int getIndex() { return index; }
+    public void setIndex(int index) { this.index = index; }
+
+    public String getName() { return name != null ? name : "Stage " + index; }
+    public void setName(String name) { this.name = name; }
+
+    public String getEvent() { return event != null ? event : "NONE"; }
+    public void setEvent(String event) { this.event = event; }
+
+    public List<String> getStartConditions() { return startConditions; }
+    public void setStartConditions(List<String> list) {
+        this.startConditions = list == null ? new ArrayList<>() : new ArrayList<>(list);
     }
-    public static QuestStage fromSection(String questId, String id, ConfigurationSection section) {
-        String name = section.getString("name", id);
-        String event = section.getString("event", "CUSTOM");
-        List<String> lore = section.getStringList("lore");
-        List<ConditionNode> start = new ArrayList<>();
-        List<ConditionNode> success = new ArrayList<>();
-        List<ConditionNode> fail = new ArrayList<>();
-        if (section.isConfigurationSection("conditions")) {
-            ConfigurationSection conds = section.getConfigurationSection("conditions");
-            if (conds.isList("start")) for (String s : conds.getStringList("start")) start.add(ConditionParser.parse(s));
-            else if (conds.isString("start")) start.add(ConditionParser.parse(conds.getString("start")));
-            if (conds.isList("success")) for (String s : conds.getStringList("success")) success.add(ConditionParser.parse(s));
-            else if (conds.isString("success")) success.add(ConditionParser.parse(conds.getString("success")));
-            if (conds.isList("fail")) for (String s : conds.getStringList("fail")) fail.add(ConditionParser.parse(s));
-            else if (conds.isString("fail")) fail.add(ConditionParser.parse(conds.getString("fail")));
-        }
-        List<Reward> rewards = new ArrayList<>();
-        if (section.isList("rewards")) for (String r : section.getStringList("rewards")) rewards.add(Reward.parse(r));
-        else if (section.isConfigurationSection("rewards")) {
-            ConfigurationSection rw = section.getConfigurationSection("rewards");
-            for (String k : rw.getKeys(false)) {
-                if (rw.isList(k)) for (String r : rw.getStringList(k)) rewards.add(Reward.parse(r));
-                else if (rw.isConfigurationSection(k)) {
-                    ConfigurationSection nested = rw.getConfigurationSection(k);
-                    if (nested.isList("rewards")) for (String r : nested.getStringList("rewards")) rewards.add(Reward.parse(r));
-                }
-            }
-        }
-        return new QuestStage(questId, id, name, event, lore, start, success, fail, rewards);
+
+    public List<String> getSuccessConditions() { return successConditions; }
+    public void setSuccessConditions(List<String> list) {
+        this.successConditions = list == null ? new ArrayList<>() : new ArrayList<>(list);
     }
-    public void serialize(ConfigurationSection out) {
-        out.set("name", name);
-        out.set("event", event);
-        out.set("lore", lore);
-        ConfigurationSection conds = out.createSection("conditions");
-        List<String> s = new ArrayList<>(); for (ConditionNode n : startConditions) s.add(n.toString()); conds.set("start", s);
-        List<String> sc = new ArrayList<>(); for (ConditionNode n : successConditions) sc.add(n.toString()); conds.set("success", sc);
-        List<String> f = new ArrayList<>(); for (ConditionNode n : failConditions) f.add(n.toString()); conds.set("fail", f);
-        List<String> rw = new ArrayList<>(); for (Reward r : rewards) rw.add(r.getType() + "|" + r.getData()); out.set("rewards", rw);
+
+    public List<String> getFailConditions() { return failConditions; }
+    public void setFailConditions(List<String> list) {
+        this.failConditions = list == null ? new ArrayList<>() : new ArrayList<>(list);
     }
-    public String getQuestId() { return questId; }
-    public String getId() { return id; }
-    public String getEvent() { return event; }
-    public String getName() { return name; }
-    public List<String> getLore() { return Collections.unmodifiableList(lore); }
-    public List<ConditionNode> getStartConditions() { return Collections.unmodifiableList(startConditions); }
-    public List<ConditionNode> getSuccessConditions() { return Collections.unmodifiableList(successConditions); }
-    public List<ConditionNode> getFailConditions() { return Collections.unmodifiableList(failConditions); }
-    public List<Reward> getRewards() { return Collections.unmodifiableList(rewards); }
-    @Override public String toString() { return questId + ":" + id + " (" + event + ")"; }
+
+    public List<String> getRewards() { return rewards; }
+    public void setRewards(List<String> list) {
+        this.rewards = list == null ? new ArrayList<>() : new ArrayList<>(list);
+    }
+
+    public List<String> getActions() { return actions; }
+    public void setActions(List<String> list) {
+        this.actions = list == null ? new ArrayList<>() : new ArrayList<>(list);
+    }
+
+    /**
+     * YAML ConfigurationSection → QuestStage 변환
+     */
+    public static QuestStage fromSection(String key, ConfigurationSection sec) {
+        QuestStage s = new QuestStage();
+        s.index = sec.getInt("index", safeInt(key, 0));
+        s.name = sec.getString("name", "Stage " + key);
+        s.event = sec.getString("event", "NONE");
+        s.startConditions = sec.getStringList("start");
+        s.successConditions = sec.getStringList("success");
+        s.failConditions = sec.getStringList("fail");
+        s.rewards = sec.getStringList("rewards");
+        s.actions = sec.getStringList("actions");
+        return s;
+    }
+
+    private static int safeInt(String s, int def) {
+        try { return Integer.parseInt(s); } catch (Exception e) { return def; }
+    }
+
+    @Override
+    public String toString() {
+        return "QuestStage{" + index + ":" + getName() + ",event=" + getEvent() + "}";
+    }
 }
