@@ -1,6 +1,9 @@
 package com.gmail.bobason01.questmanager.gui.stageedit;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
+import com.gmail.bobason01.questmanager.core.quest.QuestDefinition;
+import com.gmail.bobason01.questmanager.core.quest.QuestStage;
+import com.gmail.bobason01.questmanager.gui.ChatInput;
 import com.gmail.bobason01.questmanager.gui.GuiHolder;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -19,25 +22,24 @@ import java.util.List;
 /**
  * StageRewardsMenu
  * - 스테이지별 보상 편집 GUI
- * - 돈, 경험치, 레벨, 아이템, 명령어 보상 모두 지원
- * - TPS 안전, 완전 비동기
+ * - 아이템 보상: 0~26칸 자유 편집
+ * - 명령어 보상: GUI 목록 (좌클릭 수정, 우클릭 삭제, 버튼으로 추가)
+ * - 돈, 경험치, 레벨 설정 지원
  */
 public final class StageRewardsMenu implements Listener {
 
-    /** 보상 데이터 구조 */
     public static final class RewardData {
-        public Double money;
-        public Integer xp;
-        public Integer level;
+        public double money = 0;
+        public int xp = 0;
+        public int level = 0;
         public final List<ItemStack> items = new ArrayList<>();
-        public final List<String> actions = new ArrayList<>();
+        public final List<String> commands = new ArrayList<>();
     }
 
-    /** GUI Holder */
     public static final class Holder extends GuiHolder {
         private final String questId, stageId;
         public Holder(String questId, String stageId) {
-            super("STAGE_REWARD");
+            super("STAGE_REWARD:" + questId + ":" + stageId);
             this.questId = questId;
             this.stageId = stageId;
         }
@@ -52,33 +54,41 @@ public final class StageRewardsMenu implements Listener {
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
-    /** 보상 GUI 열기 */
     public void open(Player p, String questId, String stageId) {
         RewardData init = new RewardData();
         open(p, questId, stageId, init);
     }
 
     public void open(Player p, String questId, String stageId, RewardData init) {
-        Inventory inv = Bukkit.createInventory(new Holder(questId, stageId), 54, "§a보상 편집");
+        String title = "§a보상 편집 §7(" + stageId + ")";
+        Inventory inv = Bukkit.createInventory(new Holder(questId, stageId), 54, title);
         ((GuiHolder) inv.getHolder()).setInventory(inv);
 
         fill(inv);
 
-        inv.setItem(10, icon(Material.GOLD_INGOT, "§f돈: §e" + (init.money == null ? "0" : init.money), List.of("§7클릭: 숫자 입력")));
-        inv.setItem(11, icon(Material.EXPERIENCE_BOTTLE, "§f경험치: §e" + (init.xp == null ? "0" : init.xp), List.of("§7클릭: 숫자 입력")));
-        inv.setItem(12, icon(Material.ENCHANTED_BOOK, "§f레벨: §e" + (init.level == null ? "0" : init.level), List.of("§7클릭: 숫자 입력")));
-
-        inv.setItem(14, icon(Material.CHEST, "§f아이템 추가", List.of("§7클릭: 손에 든 아이템 추가")));
-        inv.setItem(15, icon(Material.COMMAND_BLOCK, "§f명령 추가", List.of("§7클릭: / 없이 입력, %player% 사용 가능")));
-
-        int i = 28;
-        for (ItemStack it : init.items) {
-            if (i >= 43) break;
-            inv.setItem(i++, it);
+        // 아이템 보상 구역 (0~26)
+        for (int i = 0; i < 27 && i < init.items.size(); i++) {
+            inv.setItem(i, init.items.get(i));
         }
 
-        inv.setItem(47, icon(Material.BARRIER, "§f돌아가기", null));
-        inv.setItem(49, icon(Material.EMERALD_BLOCK, "§a저장", null));
+        // 돈 / 경험치 / 레벨 설정
+        inv.setItem(36, icon(Material.GOLD_INGOT, "§f돈: §e" + init.money, List.of("§7좌클릭: 금액 입력")));
+        inv.setItem(37, icon(Material.EXPERIENCE_BOTTLE, "§f경험치: §e" + init.xp, List.of("§7좌클릭: 수치 입력")));
+        inv.setItem(38, icon(Material.ENCHANTED_BOOK, "§f레벨: §e" + init.level, List.of("§7좌클릭: 수치 입력")));
+
+        // 명령어 추가 버튼
+        inv.setItem(40, icon(Material.COMMAND_BLOCK, "§a명령어 추가", List.of("§7좌클릭: 새 명령어 입력", "§7우클릭: 아무 동작 없음")));
+
+        // 명령어 목록 표시 (41~46)
+        int cmdSlot = 41;
+        for (String cmd : init.commands) {
+            if (cmdSlot > 46) break;
+            inv.setItem(cmdSlot++, icon(Material.PAPER, "§f/" + cmd, List.of("§e좌클릭: 수정", "§c우클릭: 삭제")));
+        }
+
+        // 돌아가기 / 저장
+        inv.setItem(48, icon(Material.BARRIER, "§f돌아가기", null));
+        inv.setItem(50, icon(Material.EMERALD_BLOCK, "§a저장", List.of("§7클릭: 저장 후 돌아가기")));
 
         p.openInventory(inv);
         plugin.sound().play(p, "open");
@@ -86,8 +96,10 @@ public final class StageRewardsMenu implements Listener {
 
     private void fill(Inventory inv) {
         ItemStack f = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        ItemMeta im = f.getItemMeta(); im.setDisplayName(" "); f.setItemMeta(im);
-        for (int i = 0; i < inv.getSize(); i++) inv.setItem(i, f);
+        ItemMeta im = f.getItemMeta();
+        im.setDisplayName(" ");
+        f.setItemMeta(im);
+        for (int i = 27; i < inv.getSize(); i++) inv.setItem(i, f);
     }
 
     private ItemStack icon(Material m, String name, List<String> lore) {
@@ -105,91 +117,126 @@ public final class StageRewardsMenu implements Listener {
         if (!(e.getWhoClicked() instanceof Player p)) return;
 
         int slot = e.getRawSlot();
-        if (slot < 54) e.setCancelled(true);
+        if (slot < 27) return; // 아이템 보상 영역은 자유롭게 조작 가능
+        e.setCancelled(true);
 
         RewardData data = snapshot(e.getInventory());
 
-        if (slot == 10) {
-            plugin.gui().chat().await(p, "money_input", text -> {
-                try { data.money = Double.parseDouble(text); } catch (Exception ignored) {}
+        // 돈 입력
+        if (slot == 36) {
+            ChatInput.get().request(p, "§e지급할 금액을 입력하세요.", msg -> {
+                try { data.money = Double.parseDouble(msg); } catch (Exception ignored) {}
                 Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data));
-            });
+            }, () -> Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data)));
             return;
         }
-        if (slot == 11) {
-            plugin.gui().chat().await(p, "xp_input", text -> {
-                try { data.xp = Integer.parseInt(text); } catch (Exception ignored) {}
+
+        // 경험치 입력
+        if (slot == 37) {
+            ChatInput.get().request(p, "§e지급할 경험치를 입력하세요.", msg -> {
+                try { data.xp = Integer.parseInt(msg); } catch (Exception ignored) {}
                 Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data));
-            });
+            }, () -> Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data)));
             return;
         }
-        if (slot == 12) {
-            plugin.gui().chat().await(p, "level_input", text -> {
-                try { data.level = Integer.parseInt(text); } catch (Exception ignored) {}
+
+        // 레벨 입력
+        if (slot == 38) {
+            ChatInput.get().request(p, "§e지급할 레벨을 입력하세요.", msg -> {
+                try { data.level = Integer.parseInt(msg); } catch (Exception ignored) {}
                 Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data));
-            });
+            }, () -> Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data)));
             return;
         }
-        if (slot == 14) {
-            ItemStack hand = p.getInventory().getItemInMainHand();
-            if (hand != null && hand.getType() != Material.AIR) {
-                data.items.add(hand.clone());
-                open(p, h.questId(), h.stageId(), data);
+
+        // 명령어 추가
+        if (slot == 40) {
+            ChatInput.get().request(p, "§e추가할 명령어를 입력하세요. ('/' 없이)", msg -> {
+                if (msg != null && !msg.trim().isEmpty()) data.commands.add(msg.trim());
+                Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data));
+            }, () -> Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data)));
+            return;
+        }
+
+        // 명령어 수정/삭제
+        if (slot >= 41 && slot <= 46) {
+            int idx = slot - 41;
+            if (idx < 0 || idx >= data.commands.size()) return;
+            if (e.isRightClick()) {
+                data.commands.remove(idx);
+                Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data));
+            } else if (e.isLeftClick()) {
+                String old = data.commands.get(idx);
+                ChatInput.get().request(p, "§e명령어 수정 ('/' 없이)", msg -> {
+                    if (msg != null && !msg.trim().isEmpty()) data.commands.set(idx, msg.trim());
+                    Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data));
+                }, () -> Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data)));
             }
             return;
         }
-        if (slot == 15) {
-            plugin.gui().chat().await(p, "cmd_input", text -> {
-                if (text != null && !text.isBlank()) data.actions.add(text.trim());
-                Bukkit.getScheduler().runTask(plugin, () -> open(p, h.questId(), h.stageId(), data));
-            });
-            return;
-        }
-        if (slot == 47) {
+
+        // 돌아가기
+        if (slot == 48) {
             Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().stage().open(p, h.questId()));
             return;
         }
-        if (slot == 49) {
-            // 기본 저장 로직 (비동기)
-            plugin.repo().saveAsync(plugin.repo().get(h.questId()));
+
+        // 저장
+        if (slot == 50) {
+            QuestDefinition def = plugin.repo().get(h.questId());
+            if (def != null) {
+                QuestStage st = def.getStage(h.stageId());
+                if (st != null) {
+                    st.getRewardSet("default").getEntries().clear();
+                    if (data.money > 0) st.getRewardSet("default").addMoney((int) data.money);
+                    if (data.xp > 0) st.getRewardSet("default").addExp(data.xp);
+                    if (data.level > 0) st.getRewardSet("default").addCommand("levelup " + data.level);
+                    for (String cmd : data.commands)
+                        st.getRewardSet("default").addCommand(cmd);
+                }
+                plugin.repo().save(def);
+            }
             p.sendMessage("§a보상이 저장되었습니다!");
-            p.closeInventory();
+            Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().stage().open(p, h.questId()));
         }
     }
 
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
         if (!(e.getInventory().getHolder() instanceof Holder)) return;
-        int min = 28, max = 43;
-        boolean inside = e.getRawSlots().stream().allMatch(s -> s >= min && s <= max);
-        if (!inside) e.setCancelled(true);
+        // 0~26 아이템 영역만 허용
+        boolean outside = e.getRawSlots().stream().anyMatch(s -> s < 0 || s > 26);
+        if (outside) e.setCancelled(true);
     }
 
     private RewardData snapshot(Inventory inv) {
         RewardData d = new RewardData();
-        ItemStack money = inv.getItem(10);
-        ItemStack xp = inv.getItem(11);
-        ItemStack level = inv.getItem(12);
-        d.money = extractNumber(money);
-        d.xp = extractInt(xp);
-        d.level = extractInt(level);
-        for (int i = 28; i <= 43; i++) {
+        d.money = extractDouble(inv.getItem(36));
+        d.xp = extractInt(inv.getItem(37));
+        d.level = extractInt(inv.getItem(38));
+        for (int i = 0; i < 27; i++) {
             ItemStack it = inv.getItem(i);
             if (it != null && it.getType() != Material.AIR) d.items.add(it.clone());
+        }
+        for (int i = 41; i <= 46; i++) {
+            ItemStack it = inv.getItem(i);
+            if (it != null && it.hasItemMeta()) {
+                String n = it.getItemMeta().getDisplayName();
+                if (n != null && n.startsWith("§f/")) d.commands.add(n.replace("§f/", "").trim());
+            }
         }
         return d;
     }
 
-    private Double extractNumber(ItemStack it) {
-        if (it == null || !it.hasItemMeta() || !it.getItemMeta().hasDisplayName()) return null;
-        String n = it.getItemMeta().getDisplayName().replace("§f돈: §e", "").trim();
-        try { return Double.parseDouble(n); } catch (Exception e) { return null; }
+    private double extractDouble(ItemStack it) {
+        if (it == null || !it.hasItemMeta()) return 0;
+        String name = it.getItemMeta().getDisplayName().replaceAll("[^0-9.]", "");
+        try { return Double.parseDouble(name); } catch (Exception e) { return 0; }
     }
 
-    private Integer extractInt(ItemStack it) {
-        if (it == null || !it.hasItemMeta() || !it.getItemMeta().hasDisplayName()) return null;
-        String s = it.getItemMeta().getDisplayName();
-        s = s.replace("§f경험치: §e", "").replace("§f레벨: §e", "").trim();
-        try { return Integer.parseInt(s); } catch (Exception e) { return null; }
+    private int extractInt(ItemStack it) {
+        if (it == null || !it.hasItemMeta()) return 0;
+        String name = it.getItemMeta().getDisplayName().replaceAll("[^0-9]", "");
+        try { return Integer.parseInt(name); } catch (Exception e) { return 0; }
     }
 }

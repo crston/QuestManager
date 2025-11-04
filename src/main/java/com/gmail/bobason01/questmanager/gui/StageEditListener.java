@@ -1,159 +1,124 @@
 package com.gmail.bobason01.questmanager.gui;
 
-import com.gmail.bobason01.questmanager.QuestManagerPlugin;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
+import org.bukkit.event.*;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.Plugin;
 
-import java.util.Map;
-import java.util.UUID;
+import java.lang.reflect.Method;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 
 /**
- * StageEditListener
- * This class only provides ChatInput helper used by GUI editors.
- * Keep comments ASCII only.
+ * StageEditListener.ChatInput
+ * - 채팅 입력을 기다리고, 입력을 GUI 콜백으로 전달.
+ * - Paper/Spigot 자동 감지 + 채팅 완전 캔슬.
  */
 public final class StageEditListener implements Listener {
 
-    private final QuestManagerPlugin plugin;
-    private final Bridge bridge;
-
-    public interface Bridge {
-        default void deleteStage(Player p, String questId, String stageId) {}
-        default void deleteQuest(Player p, String questId) {}
-        default void saveConditions(Player p, String questId, String stageId,
-                                    java.util.List<com.gmail.bobason01.questmanager.gui.stageedit.Condition> start,
-                                    java.util.List<com.gmail.bobason01.questmanager.gui.stageedit.Condition> success,
-                                    java.util.List<com.gmail.bobason01.questmanager.gui.stageedit.Condition> fail) {}
-        default void saveRewards(Player p, String questId, String stageId,
-                                 com.gmail.bobason01.questmanager.gui.stageedit.StageRewardsMenu.RewardData data) {}
-        default void reopenStageEditor(Player p, String questId, String stageId) {}
+    public StageEditListener(Plugin plugin) {
+        Bukkit.getPluginManager().registerEvents(new ChatInput(plugin), plugin);
     }
 
-    public StageEditListener(QuestManagerPlugin plugin, Bridge bridge) {
-        this.plugin = plugin;
-        this.bridge = bridge;
-        Bukkit.getPluginManager().registerEvents(this, plugin);
-    }
-
-    /** Expose for other parts if needed */
-    public Bridge bridge() { return bridge; }
-
-    /**
-     * Static chat input helper. Register once with init(plugin).
-     */
+    // ==========================================================
     public static final class ChatInput implements Listener {
+        private static Plugin plugin;
+        private static final Map<UUID, BiConsumer<Player, String>> WAITING = new ConcurrentHashMap<>();
 
-        private static QuestManagerPlugin plugin;
-        private static ChatInput instance;
-
-        private static final class Pending {
-            String key;
-            Consumer<String> onInputSimple;
-            Runnable onCancel;
-            BiConsumer<Player, String> onInputBi;
-            String prompt;
-        }
-
-        private static final Map<UUID, Pending> pendings = new ConcurrentHashMap<>();
-
-        private ChatInput(QuestManagerPlugin pl) { plugin = pl; }
-
-        public static synchronized void init(QuestManagerPlugin pl) {
-            if (instance == null) {
-                instance = new ChatInput(pl);
-                Bukkit.getPluginManager().registerEvents(instance, pl);
-            } else {
-                plugin = pl;
-            }
-        }
-
-        public static boolean isWaiting(Player p) {
-            return p != null && pendings.containsKey(p.getUniqueId());
-        }
-
-        public static void cancel(Player p) {
-            if (p == null) return;
-            pendings.remove(p.getUniqueId());
+        public ChatInput(Plugin pl) {
+            plugin = pl;
+            registerPaperBridge(pl);
         }
 
         /**
-         * Simple request API used by StageConditionsMenu.Chat.request
-         * key is informational only.
+         * 플레이어의 입력을 대기
          */
-        public static void request(Player p, String key, Consumer<String> onInput, Runnable onCancel) {
-            if (p == null) return;
-            if (plugin == null) return;
-            Pending pd = new Pending();
-            pd.key = key == null ? "input" : key;
-            pd.onInputSimple = onInput;
-            pd.onCancel = onCancel;
-            pendings.put(p.getUniqueId(), pd);
-            p.sendMessage("Type your input in chat. Type /cancel to abort.");
+        public static void await(Plugin pl, Player p, String prompt, BiConsumer<Player, String> callback) {
+            p.sendMessage("§d" + prompt);
+            p.sendMessage("§7(입력 취소: cancel / 취소)");
+            WAITING.put(p.getUniqueId(), callback);
         }
 
-        /**
-         * Await with prompt and bi-consumer. Used by various menus.
-         */
-        public static void await(QuestManagerPlugin pl, Player p, String prompt, BiConsumer<Player, String> onInput) {
-            if (p == null) return;
-            if (pl != null) plugin = pl;
-            if (plugin == null) return;
-            Pending pd = new Pending();
-            pd.key = "await";
-            pd.onInputBi = onInput;
-            pd.prompt = prompt;
-            pendings.put(p.getUniqueId(), pd);
-            if (prompt != null && !prompt.isBlank()) p.sendMessage(prompt);
-            p.sendMessage("Type your input in chat. Type /cancel to abort.");
+        public static void clear(Player p) {
+            WAITING.remove(p.getUniqueId());
         }
 
-        @EventHandler
-        public void onChat(AsyncPlayerChatEvent e) {
+        // ────────────────────────────────────────────────
+        // Spigot: AsyncPlayerChatEvent
+        @EventHandler(priority = EventPriority.HIGHEST)
+        public void onLegacyChat(AsyncPlayerChatEvent e) {
             Player p = e.getPlayer();
-            Pending pd = pendings.get(p.getUniqueId());
-            if (pd == null) return;
-            e.setCancelled(true);
-            final String msg = e.getMessage() == null ? "" : e.getMessage().trim();
+            BiConsumer<Player, String> cb = WAITING.remove(p.getUniqueId());
+            if (cb == null) return;
 
-            if (msg.equalsIgnoreCase("/cancel") || msg.equalsIgnoreCase("cancel") || msg.equals("취소")) {
-                pendings.remove(p.getUniqueId());
-                Runnable onCancel = pd.onCancel;
-                if (onCancel != null) {
-                    Bukkit.getScheduler().runTask(plugin, onCancel);
-                } else {
-                    Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage("Canceled."));
-                }
-                return;
-            }
+            e.setCancelled(true); // 전역 채팅 차단
+            String msg = e.getMessage();
+            Bukkit.getScheduler().runTask(plugin, () -> handleInput(p, msg, cb));
+        }
 
-            pendings.remove(p.getUniqueId());
+        // ────────────────────────────────────────────────
+        // Paper: AsyncChatEvent (리플렉션 등록)
+        @SuppressWarnings("unchecked")
+        private static void registerPaperBridge(Plugin pl) {
+            try {
+                Class<? extends Event> paperClass = (Class<? extends Event>)
+                        Class.forName("io.papermc.paper.event.player.AsyncChatEvent");
 
-            if (pd.onInputSimple != null) {
-                Consumer<String> cb = pd.onInputSimple;
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    try { cb.accept(msg); } catch (Throwable ignored) {}
-                });
-                return;
-            }
+                Bukkit.getPluginManager().registerEvent(
+                        paperClass,
+                        new ChatInput(pl),
+                        EventPriority.HIGHEST,
+                        (listener, event) -> {
+                            try {
+                                Method getPlayer = paperClass.getMethod("getPlayer");
+                                Method message = paperClass.getMethod("message");
+                                Method cancel = paperClass.getMethod("setCancelled", boolean.class);
 
-            if (pd.onInputBi != null) {
-                BiConsumer<Player, String> cb = pd.onInputBi;
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    try { cb.accept(p, msg); } catch (Throwable ignored) {}
-                });
+                                Player player = (Player) getPlayer.invoke(event);
+                                Object comp = message.invoke(event);
+                                String plain = PlainTextComponentSerializer.plainText()
+                                        .serialize((Component) comp);
+
+                                BiConsumer<Player, String> cb = WAITING.remove(player.getUniqueId());
+                                if (cb == null) return;
+
+                                cancel.invoke(event, true); // 전역 채팅 차단
+                                Bukkit.getScheduler().runTask(pl, () -> handleInput(player, plain, cb));
+                            } catch (Throwable t) {
+                                t.printStackTrace();
+                            }
+                        },
+                        pl,
+                        true
+                );
+
+                Bukkit.getLogger().info("[QuestManager] Paper AsyncChatEvent hook enabled.");
+            } catch (ClassNotFoundException ex) {
+                Bukkit.getLogger().info("[QuestManager] Running on non-Paper server (legacy chat mode).");
             }
         }
 
-        @EventHandler
-        public void onQuit(PlayerQuitEvent e) {
-            pendings.remove(e.getPlayer().getUniqueId());
+        // ────────────────────────────────────────────────
+        private static void handleInput(Player p, String msg, BiConsumer<Player, String> cb) {
+            if (msg == null) {
+                p.sendMessage("§7입력이 감지되지 않았습니다.");
+                return;
+            }
+            String trimmed = msg.trim();
+            if (trimmed.equalsIgnoreCase("cancel") || trimmed.equals("취소")) {
+                p.sendMessage("§7입력이 취소되었습니다.");
+                return;
+            }
+            try {
+                cb.accept(p, trimmed);
+            } catch (Throwable t) {
+                t.printStackTrace();
+                p.sendMessage("§c입력 처리 중 오류가 발생했습니다.");
+            }
         }
     }
 }

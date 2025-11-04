@@ -92,8 +92,8 @@ public final class ConditionEditorMenu implements Listener {
         }
 
         QuestStage stageRef = st;
-
         int slot = e.getRawSlot();
+
         if (slot == 28) {
             Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().stage().open(p, qid));
             return;
@@ -101,42 +101,42 @@ public final class ConditionEditorMenu implements Listener {
 
         // START 조건 추가
         if (slot == 10) {
-            plugin.gui().chat().await(p, "cond_start_add", text -> {
-                if (text != null && !text.isBlank()) {
+            plugin.gui().chat().await(p, "cond_start_add", (player, text) -> {
+                if (text != null && !text.trim().isEmpty()) {
                     List<String> list = new ArrayList<>(stageRef.getStartConditions());
                     list.add(text.trim());
                     stageRef.setStartConditions(list);
                     plugin.repo().save(def);
                 }
-                Bukkit.getScheduler().runTask(plugin, () -> open(p, qid, sid));
+                Bukkit.getScheduler().runTask(plugin, () -> open(player, qid, sid));
             });
             return;
         }
 
         // SUCCESS 조건 추가
         if (slot == 12) {
-            plugin.gui().chat().await(p, "cond_success_add", text -> {
-                if (text != null && !text.isBlank()) {
+            plugin.gui().chat().await(p, "cond_success_add", (player, text) -> {
+                if (text != null && !text.trim().isEmpty()) {
                     List<String> list = new ArrayList<>(stageRef.getSuccessConditions());
                     list.add(text.trim());
                     stageRef.setSuccessConditions(list);
                     plugin.repo().save(def);
                 }
-                Bukkit.getScheduler().runTask(plugin, () -> open(p, qid, sid));
+                Bukkit.getScheduler().runTask(plugin, () -> open(player, qid, sid));
             });
             return;
         }
 
         // FAIL 조건 추가
         if (slot == 14) {
-            plugin.gui().chat().await(p, "cond_fail_add", text -> {
-                if (text != null && !text.isBlank()) {
+            plugin.gui().chat().await(p, "cond_fail_add", (player, text) -> {
+                if (text != null && !text.trim().isEmpty()) {
                     List<String> list = new ArrayList<>(stageRef.getFailConditions());
                     list.add(text.trim());
                     stageRef.setFailConditions(list);
                     plugin.repo().save(def);
                 }
-                Bukkit.getScheduler().runTask(plugin, () -> open(p, qid, sid));
+                Bukkit.getScheduler().runTask(plugin, () -> open(player, qid, sid));
             });
             return;
         }

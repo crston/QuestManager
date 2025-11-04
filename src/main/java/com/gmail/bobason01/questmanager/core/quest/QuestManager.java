@@ -123,6 +123,44 @@ public final class QuestManager {
         p.sendMessage("§7퀘스트 진행도가 초기화되었습니다.");
     }
 
+    // ✅ 신규 추가: 퀘스트 완료 가능 여부
+    public boolean canCompleteQuest(Player p, String questId) {
+        QuestDefinition def = repo.get(questId);
+        if (def == null) return false;
+
+        QuestProgress prog = progressRepo.getOrCreate(p.getUniqueId(), questId);
+        if (!prog.isActive()) return false;
+
+        int index = prog.getStageIndex();
+        QuestStage stage = def.getStageByIndex(index);
+        if (stage == null) return false;
+
+        // 실패 조건이 있으면 false, 성공 조건 모두 만족해야 true
+        if (ConditionEvaluator.any(plugin, p, stage.getFailConditions())) return false;
+        return ConditionEvaluator.all(plugin, p, stage.getSuccessConditions());
+    }
+
+    // ✅ 신규 추가: 퀘스트 즉시 완료
+    public void completeQuest(Player p, String questId) {
+        QuestDefinition def = repo.get(questId);
+        if (def == null) { p.sendMessage("§c존재하지 않는 퀘스트입니다."); return; }
+
+        QuestProgress prog = progressRepo.getOrCreate(p.getUniqueId(), questId);
+        if (!prog.isActive()) { p.sendMessage("§c진행 중인 퀘스트가 아닙니다."); return; }
+
+        int index = prog.getStageIndex();
+        QuestStage stage = def.getStageByIndex(index);
+        if (stage == null) { p.sendMessage("§c현재 단계 정보를 찾을 수 없습니다."); return; }
+
+        if (!ConditionEvaluator.all(plugin, p, stage.getSuccessConditions())) {
+            p.sendMessage("§e조건이 아직 충족되지 않았습니다."); return;
+        }
+
+        Bukkit.getScheduler().runTask(plugin, () -> RewardExecutor.execute(p, stage.getAllRewardSets()));
+        prog.complete(); progressRepo.putAndSave(prog);
+        p.sendMessage("§a퀘스트 '" + def.getName() + "' 완료!");
+    }
+
     // 캐시 관리
     public void clearPlayer(UUID uuid) { activeCache.remove(uuid); }
 

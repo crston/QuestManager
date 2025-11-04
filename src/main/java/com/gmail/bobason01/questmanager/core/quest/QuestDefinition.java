@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
  * QuestDefinition
  * - 퀘스트의 전체 정의 정보 (GUI/실행 시스템 모두 호환)
  * - stages, rewards, receiverScope, startConditions, 아이콘/모델데이터/쿨다운 포함
- * - 200명 서버에서도 TPS 저하 없이 완전 캐시 기반으로 작동
+ * - 고성능 캐시 기반
  */
 public final class QuestDefinition {
 
@@ -34,6 +34,12 @@ public final class QuestDefinition {
     private List<String> startConditions = new ArrayList<>();
     private final LinkedHashMap<String, QuestStage> stages = new LinkedHashMap<>();
     private final LinkedHashMap<String, RewardSet> rewards = new LinkedHashMap<>();
+
+    // 완료 가능 횟수, 시작 설정
+    private int maxCompletions = 0; // 0 = 1회 수행 가능
+    private String startModeType = "자동"; // 자동 / 수동 / NPC우클릭
+    private boolean noCancel = false; // 취소불가
+    private boolean noReaccept = false; // 재수령불가
 
     public QuestDefinition(String id) {
         this.id = Objects.requireNonNull(id, "id");
@@ -56,24 +62,13 @@ public final class QuestDefinition {
 
     public Material getIcon() { return iconMaterial; }
 
-    public Material getIconMaterial() { return iconMaterial; }
-
     public void setIcon(Material icon) {
         this.iconMaterial = icon != null ? icon : Material.BOOK;
     }
 
-    public void setIconMaterial(Material iconMaterial) {
-        this.iconMaterial = iconMaterial != null ? iconMaterial : Material.BOOK;
-    }
-
-    /** GUI 호환용 모델데이터 게터 (getModelData) */
     public int getModelData() { return customModelData; }
 
-    public int getCustomModelData() { return customModelData; }
-
     public void setModelData(int data) { this.customModelData = data; }
-
-    public void setCustomModelData(int customModelData) { this.customModelData = customModelData; }
 
     public long getCooldown() { return cooldown; }
 
@@ -91,6 +86,59 @@ public final class QuestDefinition {
         this.startConditions = conds != null ? new ArrayList<>(conds) : new ArrayList<>();
     }
 
+    // ====== 완료 가능 횟수 ======
+    public int getMaxCompletions() {
+        return maxCompletions == 0 ? 1 : maxCompletions;
+    }
+
+    public void setMaxCompletions(int maxCompletions) {
+        this.maxCompletions = Math.max(-1, maxCompletions);
+    }
+
+    // ====== 시작 설정 ======
+    public String getStartMode() {
+        StringBuilder sb = new StringBuilder(startModeType);
+        if (noCancel) sb.append(" 취소불가");
+        if (noReaccept) sb.append(" 재수령불가");
+        return sb.toString().trim();
+    }
+
+    public void setStartMode(String s) {
+        if (s == null || s.isBlank()) {
+            startModeType = "자동";
+            noCancel = false;
+            noReaccept = false;
+            return;
+        }
+        String t = s.trim();
+        if (t.contains("수동")) startModeType = "수동";
+        else if (t.contains("NPC우클릭")) startModeType = "NPC우클릭";
+        else startModeType = "자동";
+        noCancel = t.contains("취소불가");
+        noReaccept = t.contains("재수령불가");
+    }
+
+    public String getStartModeType() { return startModeType; }
+
+    public void setStartModeType(String t) { startModeType = t; }
+
+    public boolean isNoCancel() { return noCancel; }
+
+    public void setNoCancel(boolean v) { noCancel = v; }
+
+    public boolean isNoReaccept() { return noReaccept; }
+
+    public void setNoReaccept(boolean v) { noReaccept = v; }
+
+    public void nextStartModeType() {
+        switch (startModeType) {
+            case "자동" -> startModeType = "수동";
+            case "수동" -> startModeType = "NPC우클릭";
+            default -> startModeType = "자동";
+        }
+    }
+
+    // ====== 스테이지 관련 ======
     public Map<String, QuestStage> getStages() { return Collections.unmodifiableMap(stages); }
 
     public Set<String> stageIds() { return stages.keySet(); }
@@ -110,6 +158,7 @@ public final class QuestDefinition {
         return new ArrayList<>(stages.values()).get(index);
     }
 
+    // ====== 보상 관련 ======
     public Map<String, RewardSet> getAllRewardSets() { return Collections.unmodifiableMap(rewards); }
 
     public RewardSet getRewardSet(String id) { return rewards.get(id); }
@@ -134,22 +183,24 @@ public final class QuestDefinition {
     }
 
     private void ensureDefaultReward() {
-        if (!rewards.containsKey("default")) {
-            rewards.put("default", new RewardSet("default"));
-        }
+        if (!rewards.containsKey("default")) rewards.put("default", new RewardSet("default"));
     }
 
-    /** YAML 직렬화 */
+    // ====== YAML 저장 ======
     public YamlConfiguration toYaml() {
         YamlConfiguration yml = new YamlConfiguration();
         yml.set("id", id);
         yml.set("name", name);
-        yml.set("lore", lore != null ? new ArrayList<>(lore) : new ArrayList<>());
+        yml.set("lore", lore);
         yml.set("icon.material", iconMaterial.name());
         yml.set("icon.cmd", customModelData);
         yml.set("cooldown", cooldown);
         yml.set("receiverScope", receiverScope.name());
         yml.set("startConditions", startConditions);
+        yml.set("maxCompletions", maxCompletions);
+        yml.set("startModeType", startModeType);
+        yml.set("noCancel", noCancel);
+        yml.set("noReaccept", noReaccept);
 
         ConfigurationSection stagesSec = yml.createSection("stages");
         for (Map.Entry<String, QuestStage> e : stages.entrySet()) {
@@ -161,9 +212,7 @@ public final class QuestDefinition {
         for (Map.Entry<String, RewardSet> e : rewards.entrySet()) {
             ConfigurationSection rs = rewardsSec.createSection(e.getKey());
             RewardSet set = e.getValue();
-            if (set.getCondition() != null && !set.getCondition().isBlank()) {
-                rs.set("condition", set.getCondition());
-            }
+            if (set.getCondition() != null && !set.getCondition().isBlank()) rs.set("condition", set.getCondition());
             List<String> lines = new ArrayList<>();
             for (RewardEntry re : set.getEntries()) {
                 String line;
@@ -179,7 +228,7 @@ public final class QuestDefinition {
         return yml;
     }
 
-    /** YAML 역직렬화 */
+    // ====== YAML 로드 ======
     public static QuestDefinition fromYaml(YamlConfiguration yml) {
         String id = Objects.requireNonNull(yml.getString("id"), "id");
         QuestDefinition def = new QuestDefinition(id);
@@ -187,7 +236,9 @@ public final class QuestDefinition {
         def.lore = yml.getStringList("lore");
 
         String mat = yml.getString("icon.material", Material.BOOK.name());
-        try { def.iconMaterial = Material.valueOf(mat); } catch (Exception ignore) { def.iconMaterial = Material.BOOK; }
+        try { def.iconMaterial = Material.valueOf(mat); }
+        catch (Exception ignore) { def.iconMaterial = Material.BOOK; }
+
         def.customModelData = yml.getInt("icon.cmd", 0);
         def.cooldown = Math.max(0L, yml.getLong("cooldown", 0L));
 
@@ -198,6 +249,10 @@ public final class QuestDefinition {
         }
 
         def.startConditions = yml.getStringList("startConditions");
+        def.maxCompletions = yml.getInt("maxCompletions", 0);
+        def.startModeType = yml.getString("startModeType", "자동");
+        def.noCancel = yml.getBoolean("noCancel", false);
+        def.noReaccept = yml.getBoolean("noReaccept", false);
 
         ConfigurationSection stagesSec = yml.getConfigurationSection("stages");
         if (stagesSec != null) {
@@ -235,6 +290,7 @@ public final class QuestDefinition {
         return fromYaml(YamlConfiguration.loadConfiguration(file));
     }
 
+    // ====== 내부 유틸 ======
     private static RewardEntry parseRewardLine(String line) {
         if (line == null) return null;
         String raw = line.trim();
@@ -336,15 +392,23 @@ public final class QuestDefinition {
         return s;
     }
 
+    public int getCustomModelData() {
+        return getModelData();
+    }
+
     @Override
     public String toString() {
         return "QuestDefinition{" +
                 "id='" + id + '\'' +
                 ", name='" + name + '\'' +
+                ", modeType='" + startModeType + '\'' +
+                ", noCancel=" + noCancel +
+                ", noReaccept=" + noReaccept +
+                ", maxCompletions=" + maxCompletions +
+                ", cooldown=" + cooldown +
                 ", scope=" + receiverScope +
                 ", stages=" + stages.size() +
                 ", rewards=" + rewards.size() +
-                ", cooldown=" + cooldown +
                 '}';
     }
 }

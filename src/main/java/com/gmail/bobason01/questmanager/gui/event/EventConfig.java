@@ -2,8 +2,6 @@ package com.gmail.bobason01.questmanager.gui.event;
 
 import com.gmail.bobason01.questmanager.gui.Basis;
 
-import java.util.Objects;
-
 public final class EventConfig {
     public String eventName;
     public String checkKey;
@@ -27,20 +25,25 @@ public final class EventConfig {
         return c;
     }
 
-    @Override public boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof EventConfig e)) return false;
-        return custom == e.custom &&
-                Objects.equals(eventName, e.eventName) &&
-                Objects.equals(checkKey, e.checkKey) &&
-                operator == e.operator &&
-                Objects.equals(valueRaw, e.valueRaw) &&
-                basis == e.basis &&
-                Objects.equals(actionbar, e.actionbar) &&
-                Objects.equals(titlemsg, e.titlemsg);
+    public void ensureDefaults() {
+        if (eventName == null || eventName.trim().isEmpty()) eventName = "CUSTOM";
+        if (checkKey == null) checkKey = "none";
+        if (operator == null) operator = Operator.EQ;
+        if (valueRaw == null) valueRaw = "none";
+        if (basis == null) basis = Basis.SELF;
+        if (actionbar == null || actionbar.trim().isEmpty()) actionbar = "none";
+        if (titlemsg == null || titlemsg.trim().isEmpty()) titlemsg = "none";
     }
 
-    @Override public int hashCode() {
-        return Objects.hash(eventName, checkKey, operator, valueRaw, custom, basis, actionbar, titlemsg);
+    /** null이나 "null" 같은 위험한 값들을 안전하게 치환 */
+    public EventConfig sanitize() {
+        if (eventName == null || eventName.trim().isEmpty()) eventName = "CUSTOM";
+        if (checkKey == null || checkKey.trim().equalsIgnoreCase("null")) checkKey = "";
+        if (operator == null) operator = Operator.EQ;
+        if (valueRaw == null || valueRaw.trim().equalsIgnoreCase("null")) valueRaw = "";
+        if (actionbar == null || actionbar.trim().isEmpty() || actionbar.equalsIgnoreCase("null")) actionbar = "none";
+        if (titlemsg == null || titlemsg.trim().isEmpty() || titlemsg.equalsIgnoreCase("null")) titlemsg = "none";
+        if (basis == null) basis = Basis.SELF;
+        return this;
     }
 }

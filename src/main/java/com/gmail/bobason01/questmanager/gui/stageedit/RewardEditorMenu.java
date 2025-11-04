@@ -109,44 +109,44 @@ public final class RewardEditorMenu {
             case 45 -> { // 아이템 추가
                 p.closeInventory();
                 p.sendMessage("§e추가할 아이템 이름을 입력하세요 (예: DIAMOND|5)");
-                plugin.gui().chat().await(p, "reward_item", (String input) -> {
-                    if (input == null || input.isBlank()) return;
+                plugin.gui().chat().await(p, "reward_item", (player, input) -> {
+                    if (input == null || input.trim().isEmpty()) return;
                     String[] parts = input.split("\\|");
                     String mat = parts[0].trim();
                     int amt = parts.length > 1 ? parseIntSafe(parts[1], 1) : 1;
                     set.addEntry(new RewardEntry(RewardType.ITEM, mat, amt));
                     plugin.repo().saveAsync(def);
-                    Bukkit.getScheduler().runTask(plugin, () -> open(p, questId, rewardSetId));
+                    Bukkit.getScheduler().runTask(plugin, () -> open(player, questId, rewardSetId));
                 });
             }
             case 46 -> { // 경험치 추가
                 p.closeInventory();
                 p.sendMessage("§e추가할 경험치 양을 입력하세요");
-                plugin.gui().chat().await(p, "reward_exp", (String input) -> {
+                plugin.gui().chat().await(p, "reward_exp", (player, input) -> {
                     int amt = parseIntSafe(input, 0);
                     set.addEntry(new RewardEntry(RewardType.EXP, "exp", amt));
                     plugin.repo().saveAsync(def);
-                    Bukkit.getScheduler().runTask(plugin, () -> open(p, questId, rewardSetId));
+                    Bukkit.getScheduler().runTask(plugin, () -> open(player, questId, rewardSetId));
                 });
             }
             case 47 -> { // 돈 추가
                 p.closeInventory();
                 p.sendMessage("§e추가할 돈의 양을 입력하세요");
-                plugin.gui().chat().await(p, "reward_money", (String input) -> {
+                plugin.gui().chat().await(p, "reward_money", (player, input) -> {
                     int amt = parseIntSafe(input, 0);
                     set.addEntry(new RewardEntry(RewardType.MONEY, "money", amt));
                     plugin.repo().saveAsync(def);
-                    Bukkit.getScheduler().runTask(plugin, () -> open(p, questId, rewardSetId));
+                    Bukkit.getScheduler().runTask(plugin, () -> open(player, questId, rewardSetId));
                 });
             }
             case 48 -> { // 명령어 추가
                 p.closeInventory();
                 p.sendMessage("§e추가할 명령어를 입력하세요 (예: broadcast %player% 획득!)");
-                plugin.gui().chat().await(p, "reward_cmd", (String input) -> {
-                    if (input == null || input.isBlank()) return;
+                plugin.gui().chat().await(p, "reward_cmd", (player, input) -> {
+                    if (input == null || input.trim().isEmpty()) return;
                     set.addEntry(new RewardEntry(RewardType.COMMAND, input, 1));
                     plugin.repo().saveAsync(def);
-                    Bukkit.getScheduler().runTask(plugin, () -> open(p, questId, rewardSetId));
+                    Bukkit.getScheduler().runTask(plugin, () -> open(player, questId, rewardSetId));
                 });
             }
             case 53 -> plugin.gui().reward().open(p, questId);

@@ -65,7 +65,7 @@ public final class GuiClickListener implements Listener {
                 case "STAGE_EVENT" -> {
                     String questId = extractQuestId(e.getView().getTitle());
                     String stageId = extractStageId(e.getView().getTitle());
-                    plugin.gui().customEvent().click(p, questId, stageId, slot, type);
+                    plugin.gui().customEvent().open(p, questId, stageId);
                 }
                 case "STAGE_EVENT_SELECT" -> {
                     String questId = extractQuestId(e.getView().getTitle());

@@ -22,6 +22,7 @@ public final class SubCommandCreate {
         CompletableFuture.runAsync(() -> {
             if (!qDir.exists()) qDir.mkdirs();
             YamlConfiguration y = new YamlConfiguration();
+            y.set("id", id); // 추가
             y.set("name", flags.getOrDefault("name", id));
             y.set("lore", List.of());
             y.set("event", "BLOCK_BREAK");
@@ -31,7 +32,11 @@ public final class SubCommandCreate {
         }, plugin.io()).whenCompleteAsync((v, ex) -> {
             if (ex != null) plugin.msgs().send(sender, "error.io", ex.getMessage());
             else plugin.msgs().send(sender, "quest.created", id);
-        }, r -> Bukkit.getScheduler().runTask(plugin, r));
+        }, r -> Bukkit.getScheduler().runTask(plugin, r)).whenComplete((v, ex) -> {
+            if (ex == null) {
+                plugin.repo().loadAll();
+            }
+        });
     }
     private static Map<String, String> parseFlags(String[] arr) {
         Map<String, String> out = new LinkedHashMap<>();

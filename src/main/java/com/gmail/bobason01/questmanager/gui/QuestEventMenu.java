@@ -7,6 +7,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,7 +57,12 @@ public final class QuestEventMenu {
         gui.fill(inv, gui.glass(true));
         inv.setItem(10, gui.icon(Material.BEACON, "§f1. 이벤트 이름: §a"+s.config.eventName, Arrays.asList("§7클릭하여 목록으로")));
         inv.setItem(12, gui.icon(Material.OAK_SIGN, "§f2. 조건 대상: §a"+s.config.checkKey, Arrays.asList("§7클릭 후 채팅 입력")));
-        inv.setItem(14, gui.icon(s.config.operator.icon(), "§f3. 연산자: §a"+s.config.operator.sym(), Arrays.asList("§7클릭하여 순환")));
+        ItemStack it = s.config.operator.icon();
+        ItemMeta im = it.getItemMeta();
+        im.setDisplayName("§f3. 연산자: §a" + s.config.operator.sym());
+        im.setLore(Arrays.asList("§7클릭하여 순환"));
+        it.setItemMeta(im);
+        inv.setItem(14, it);
         inv.setItem(16, gui.icon(Material.WRITABLE_BOOK, "§f4. 비교 값: §a"+s.config.valueRaw, Arrays.asList("§7클릭 후 채팅 입력")));
         inv.setItem(28, gui.icon(Material.NETHER_STAR, "§f5. 커스텀 이벤트 메뉴", Arrays.asList(s.config.custom?"§a활성화":"§7비활성")));
         inv.setItem(30, gui.icon(Material.COMPASS, "§f6. 기준: §a"+s.config.basis.name(), Arrays.asList("§7클릭하여 순환")));

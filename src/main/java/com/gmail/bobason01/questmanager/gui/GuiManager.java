@@ -1,6 +1,7 @@
 package com.gmail.bobason01.questmanager.gui;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
+import com.gmail.bobason01.questmanager.gui.event.CustomEventMenu;
 import com.gmail.bobason01.questmanager.gui.stageedit.*;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -22,16 +23,13 @@ public final class GuiManager {
 
     private final QuestManagerPlugin plugin;
 
-    // 세션
     private final Map<UUID, Map<String, Object>> session = new ConcurrentHashMap<>();
-    // 정렬 상태
     private final Map<UUID, Boolean> sortAscending = new ConcurrentHashMap<>();
-    // 정적 아이콘
     private final Map<String, ItemStack> staticItems = new ConcurrentHashMap<>();
 
-    // 서브 GUI들
+    // === 서브 GUI들 ===
     private final ConfirmMenu confirm;
-    private final ChatInputManager chat;
+    private final ChatInput chat;
     private final QuestListMenu listMenu;
     private final QuestEditMenu editMenu;
     private final AvailableQuestMenu availableMenu;
@@ -43,16 +41,18 @@ public final class GuiManager {
     private final StageEventSelectorMenu eventSelectorMenu;
     private final CustomEventMenu customEventMenu;
     private final StageRewardsMenu stageRewardsMenu;
+    private final CommandRewardMenu commandRewardMenu; // ✅ 추가
     private final StageConditionsMenu stageConditionsMenu;
     private final StageConditionStartMenu condStartMenu;
     private final StageConditionSuccessMenu condSuccessMenu;
     private final StageConditionFailMenu condFailMenu;
+    private final QuestEditorMenu editor;
 
     public GuiManager(QuestManagerPlugin plugin) {
         this.plugin = plugin;
 
         this.confirm = new ConfirmMenu(plugin);
-        this.chat = ChatInputManager.getInstance();
+        this.chat = ChatInput.get();
         this.listMenu = new QuestListMenu(plugin);
         this.editMenu = new QuestEditMenu(plugin);
         this.availableMenu = new AvailableQuestMenu(plugin);
@@ -62,23 +62,24 @@ public final class GuiManager {
         this.questRewardMenu = new QuestRewardMenu(plugin);
         this.stageEditMenu = new StageEditMenu(plugin);
         this.eventSelectorMenu = new StageEventSelectorMenu(plugin);
-        this.customEventMenu = new CustomEventMenu(plugin);
+        this.customEventMenu = new CustomEventMenu(plugin, this);
         this.stageRewardsMenu = new StageRewardsMenu(plugin);
+        this.commandRewardMenu = new CommandRewardMenu(plugin);
         this.stageConditionsMenu = new StageConditionsMenu(plugin, (player, questId, stageId, start, success, fail) -> {
-            // 조건 저장 콜백
             plugin.repo().saveAsync(plugin.repo().get(questId));
         });
         this.condStartMenu = new StageConditionStartMenu(plugin);
         this.condSuccessMenu = new StageConditionSuccessMenu(plugin);
         this.condFailMenu = new StageConditionFailMenu(plugin);
+        this.editor = new QuestEditorMenu(plugin);
 
         preloadStaticItems();
     }
 
-    // region === Accessors ===
+    // === Accessors ===
     public QuestManagerPlugin plugin() { return plugin; }
     public ConfirmMenu confirm() { return confirm; }
-    public ChatInputManager chat() { return chat; }
+    public ChatInput chat() { return chat; }
     public QuestListMenu list() { return listMenu; }
     public QuestEditMenu edit() { return editMenu; }
     public AvailableQuestMenu available() { return availableMenu; }
@@ -90,13 +91,14 @@ public final class GuiManager {
     public StageEventSelectorMenu eventSelector() { return eventSelectorMenu; }
     public CustomEventMenu customEvent() { return customEventMenu; }
     public StageRewardsMenu stageRewards() { return stageRewardsMenu; }
+    public CommandRewardMenu commandReward() { return commandRewardMenu; } // ✅ 추가
     public StageConditionsMenu stageConditions() { return stageConditionsMenu; }
     public StageConditionStartMenu condStart() { return condStartMenu; }
     public StageConditionSuccessMenu condSuccess() { return condSuccessMenu; }
     public StageConditionFailMenu condFail() { return condFailMenu; }
-    // endregion
+    public QuestEditorMenu editor() { return editor; }
 
-    // region === 세션 관리 ===
+    // === 세션 관리 ===
     public void putSession(Player p, String key, Object value) {
         session.computeIfAbsent(p.getUniqueId(), k -> new ConcurrentHashMap<>()).put(key, value);
     }
@@ -114,9 +116,8 @@ public final class GuiManager {
         Object o = getSession(p, key);
         return o instanceof String ? (String) o : null;
     }
-    // endregion
 
-    // region === 정렬 상태 ===
+    // === 정렬 상태 ===
     public boolean getSortState(Player p) {
         return sortAscending.getOrDefault(p.getUniqueId(), Boolean.TRUE);
     }
@@ -124,18 +125,8 @@ public final class GuiManager {
     public void toggleSortState(Player p) {
         sortAscending.merge(p.getUniqueId(), Boolean.TRUE, (oldV, one) -> oldV == null ? Boolean.TRUE : !oldV);
     }
-    // endregion
 
-    // region === 정적 아이템 ===
-    public ItemStack getStatic(String key) {
-        ItemStack it = staticItems.get(key);
-        return it == null ? null : it.clone();
-    }
-
-    public ItemStack staticItem(String id) {
-        return getStatic("control." + id.toLowerCase(Locale.ROOT));
-    }
-
+    // === 정적 아이템 ===
     private void preloadStaticItems() {
         staticItems.put("decor.disabled", name(icon(Material.GRAY_STAINED_GLASS_PANE), " "));
         staticItems.put("decor.enabled", name(icon(Material.LIGHT_BLUE_STAINED_GLASS_PANE), " "));
@@ -146,9 +137,8 @@ public final class GuiManager {
         staticItems.put("control.sort", name(icon(Material.HOPPER), "§fSort"));
         staticItems.put("control.confirm", name(icon(Material.LIME_CONCRETE), "§aConfirm"));
     }
-    // endregion
 
-    // region === GUI 유틸 ===
+    // === GUI 유틸 ===
     public ItemStack icon(Material mat) { return new ItemStack(mat); }
 
     public ItemStack icon(Material mat, String name, List<String> lore) {
@@ -197,22 +187,19 @@ public final class GuiManager {
         it.setItemMeta(im);
         return it;
     }
-    // endregion
 
-    // region === GUI 공용 기능 ===
-    /** 메인 GUI 열기 */
+    // === GUI 공용 기능 ===
     public void openMain(Player p) {
         if (p == null) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             try {
-                plugin.gui().list().open(p, 1);
+                plugin.gui().list().open(p, 0);
             } catch (Throwable t) {
                 p.sendMessage("§c메인 GUI를 여는 중 오류: " + t.getMessage());
             }
         });
     }
 
-    /** 문자열 리스트에서 검색어 필터링 (이벤트/퀘스트 검색 등) */
     public List<String> searchEvents(List<String> all, String query) {
         if (query == null || query.isBlank()) return all;
         String lower = query.toLowerCase(Locale.ROOT);
@@ -222,5 +209,9 @@ public final class GuiManager {
         }
         return result;
     }
-    // endregion
+
+    public ItemStack getStatic(String key) {
+        ItemStack it = staticItems.get(key);
+        return it == null ? null : it.clone();
+    }
 }

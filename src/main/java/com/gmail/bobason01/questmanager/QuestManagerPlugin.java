@@ -7,10 +7,7 @@ import com.gmail.bobason01.questmanager.core.quest.FileQuestStorageAdapter;
 import com.gmail.bobason01.questmanager.core.quest.QuestManager;
 import com.gmail.bobason01.questmanager.core.quest.QuestRepository;
 import com.gmail.bobason01.questmanager.core.variable.VariableManager;
-import com.gmail.bobason01.questmanager.gui.ChatInputManager;
-import com.gmail.bobason01.questmanager.gui.ConfirmMenu;
-import com.gmail.bobason01.questmanager.gui.GuiClickListener;
-import com.gmail.bobason01.questmanager.gui.GuiManager;
+import com.gmail.bobason01.questmanager.gui.*;
 import com.gmail.bobason01.questmanager.leaderboard.WeeklyLeaderboard;
 import com.gmail.bobason01.questmanager.managers.AutoSaveManager;
 import com.gmail.bobason01.questmanager.messages.Messages;
@@ -20,7 +17,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -85,7 +81,8 @@ public final class QuestManagerPlugin extends JavaPlugin {
         this.sound = new SoundManager(this);
 
         // 3) ChatInputManager 싱글턴 초기화 (필수)
-        ChatInputManager.init(this);
+        ChatInput.init(this);
+        AnvilInput.init(this);
 
         // 4) GUI들
         this.gui = new GuiManager(this);
@@ -104,13 +101,6 @@ public final class QuestManagerPlugin extends JavaPlugin {
             @EventHandler
             public void onJoin(PlayerJoinEvent e) {
                 progress.load(e.getPlayer().getUniqueId());
-            }
-
-            @EventHandler
-            public void onChat(AsyncPlayerChatEvent e) {
-                if (ChatInputManager.handleChat(e.getPlayer(), e.getMessage())) {
-                    e.setCancelled(true);
-                }
             }
         }, this);
         Bukkit.getPluginManager().registerEvents(new GuiClickListener(this), this);

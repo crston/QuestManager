@@ -40,7 +40,7 @@ public final class QuestManagerCommand implements TabExecutor {
                         sender.sendMessage("§c플레이어만 사용 가능합니다.");
                         return true;
                     }
-                    plugin.gui().openMain(p);
+                    plugin.gui().editor().open(p, 0);
                 }
 
                 case "reload" -> {

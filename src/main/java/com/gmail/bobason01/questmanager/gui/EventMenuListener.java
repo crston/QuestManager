@@ -1,5 +1,7 @@
 package com.gmail.bobason01.questmanager.gui;
 
+import com.gmail.bobason01.questmanager.core.quest.QuestDefinition;
+import com.gmail.bobason01.questmanager.core.quest.QuestStage;
 import com.gmail.bobason01.questmanager.gui.event.EventConfig;
 import com.gmail.bobason01.questmanager.gui.event.Operator;
 import org.bukkit.Bukkit;
@@ -13,14 +15,6 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.*;
-
-/**
- * EventMenuListener
- * - EVENT_LIST / EVENT_DETAIL / CUSTOM_EVENT 세 화면 처리
- * - ChatInputManager의 최신 API 사용
- * - static/non-static 호출 혼동 문제 수정
- */
 public final class EventMenuListener implements Listener {
 
     private final GuiManager gui;
@@ -60,26 +54,24 @@ public final class EventMenuListener implements Listener {
             }
             if (slot == 49) {
                 gui.sound(p, "edit");
-                ChatInputManager.request(p, "event_search", msg -> {
+                ChatInput.get().request(p, "§e이벤트 이름을 입력하세요. (취소: cancel/취소)", msg -> {
                     Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0], () -> {
                         QuestEventMenu.Session s = QuestEventMenu.session(p);
                         if (s == null) return;
                         s.page = 0;
                         QuestEventMenu.open(gui, p, s.questId, s.stageId, 0, msg);
                     });
-                }, () -> {
-                    Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0], () -> {
-                        QuestEventMenu.Session s = QuestEventMenu.session(p);
-                        if (s == null) return;
-                        QuestEventMenu.open(gui, p, s.questId, s.stageId, s.page, s.query);
-                    });
-                });
+                }, () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0], () -> {
+                    QuestEventMenu.Session s = QuestEventMenu.session(p);
+                    if (s == null) return;
+                    QuestEventMenu.open(gui, p, s.questId, s.stageId, s.page, s.query);
+                }));
                 return;
             }
             if (slot == 53) {
                 QuestEventMenu.Session s = QuestEventMenu.session(p);
                 if (s == null) return;
-                List<String> base = gui.searchEvents(Arrays.asList(
+                java.util.List<String> base = gui.searchEvents(java.util.Arrays.asList(
                         "BLOCK_BREAK", "BLOCK_PLACE", "PLAYER_JOIN", "PLAYER_QUIT",
                         "KILL_ENTITY", "FISH_CATCH", "INVENTORY_CLICK", "INTERACT",
                         "MOVE", "DAMAGE", "DEATH", "CRAFT", "SMELT", "CUSTOM_EVENT"
@@ -95,6 +87,23 @@ public final class EventMenuListener implements Listener {
                 String name = it.getItemMeta() != null ? it.getItemMeta().getDisplayName() : "";
                 String ev = name.replace("§f", "").trim();
                 gui.sound(p, "open");
+
+                QuestEventMenu.Session s = QuestEventMenu.session(p);
+                if (s != null) {
+                    if (s.config == null) s.config = new EventConfig();
+                    s.config.eventName = ev;
+
+                    QuestDefinition def = gui.plugin().repo().get(s.questId);
+                    if (def != null) {
+                        QuestStage st = def.getStage(s.stageId);
+                        if (st != null) {
+                            st.setEvent(ev);
+                            gui.plugin().repo().save(def);
+                            p.sendMessage("§a이벤트 설정: §f" + ev);
+                        }
+                    }
+                }
+
                 QuestEventMenu.setEventAndOpenDetail(gui, p, ev);
             }
             return;
@@ -113,13 +122,13 @@ public final class EventMenuListener implements Listener {
                 }
                 case 12 -> {
                     gui.sound(p, "edit");
-                    ChatInputManager.request(p, "check_key", msg -> {
-                        Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0], () -> {
-                            s.config.checkKey = msg;
-                            QuestEventMenu.openDetail(gui, p, null);
-                        });
-                    }, () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
-                            () -> QuestEventMenu.openDetail(gui, p, null)));
+                    ChatInput.get().request(p, "§e체크 키를 입력하세요.", msg -> Bukkit.getScheduler().runTask(
+                                    Bukkit.getPluginManager().getPlugins()[0], () -> {
+                                        s.config.checkKey = (msg == null || msg.trim().equalsIgnoreCase("null")) ? "" : msg.trim();
+                                        QuestEventMenu.openDetail(gui, p, null);
+                                    }),
+                            () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
+                                    () -> QuestEventMenu.openDetail(gui, p, null)));
                 }
                 case 14 -> {
                     gui.sound(p, "edit");
@@ -131,18 +140,18 @@ public final class EventMenuListener implements Listener {
                 }
                 case 16 -> {
                     gui.sound(p, "edit");
-                    ChatInputManager.request(p, "compare_value", msg -> {
-                        Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0], () -> {
-                            s.config.valueRaw = msg;
-                            QuestEventMenu.openDetail(gui, p, null);
-                        });
-                    }, () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
-                            () -> QuestEventMenu.openDetail(gui, p, null)));
+                    ChatInput.get().request(p, "§e비교할 값을 입력하세요.", msg -> Bukkit.getScheduler().runTask(
+                                    Bukkit.getPluginManager().getPlugins()[0], () -> {
+                                        s.config.valueRaw = (msg == null || msg.trim().equalsIgnoreCase("null")) ? "" : msg.trim();
+                                        QuestEventMenu.openDetail(gui, p, null);
+                                    }),
+                            () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
+                                    () -> QuestEventMenu.openDetail(gui, p, null)));
                 }
                 case 28 -> {
                     gui.sound(p, "open");
                     s.config.custom = true;
-                    gui.customEvent().open(p);
+                    gui.customEvent().open(p, s.questId, s.stageId);
                 }
                 case 30 -> {
                     gui.sound(p, "edit");
@@ -151,23 +160,27 @@ public final class EventMenuListener implements Listener {
                 }
                 case 32 -> {
                     gui.sound(p, "edit");
-                    ChatInputManager.request(p, "actionbar", msg -> {
-                        Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0], () -> {
-                            s.config.actionbar = (msg == null || msg.isBlank()) ? "none" : msg;
-                            QuestEventMenu.openDetail(gui, p, null);
-                        });
-                    }, () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
-                            () -> QuestEventMenu.openDetail(gui, p, null)));
+                    ChatInput.get().request(p, "§e액션바 메시지를 입력하세요.", msg -> Bukkit.getScheduler().runTask(
+                                    Bukkit.getPluginManager().getPlugins()[0], () -> {
+                                        String v = (msg == null || msg.trim().isEmpty() || msg.trim().equalsIgnoreCase("null"))
+                                                ? "none" : msg.trim();
+                                        s.config.actionbar = v;
+                                        QuestEventMenu.openDetail(gui, p, null);
+                                    }),
+                            () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
+                                    () -> QuestEventMenu.openDetail(gui, p, null)));
                 }
                 case 34 -> {
                     gui.sound(p, "edit");
-                    ChatInputManager.request(p, "titlemsg", msg -> {
-                        Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0], () -> {
-                            s.config.titlemsg = (msg == null || msg.isBlank()) ? "none" : msg;
-                            QuestEventMenu.openDetail(gui, p, null);
-                        });
-                    }, () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
-                            () -> QuestEventMenu.openDetail(gui, p, null)));
+                    ChatInput.get().request(p, "§e타이틀 메시지를 입력하세요.", msg -> Bukkit.getScheduler().runTask(
+                                    Bukkit.getPluginManager().getPlugins()[0], () -> {
+                                        String v = (msg == null || msg.trim().isEmpty() || msg.trim().equalsIgnoreCase("null"))
+                                                ? "none" : msg.trim();
+                                        s.config.titlemsg = v;
+                                        QuestEventMenu.openDetail(gui, p, null);
+                                    }),
+                            () -> Bukkit.getScheduler().runTask(Bukkit.getPluginManager().getPlugins()[0],
+                                    () -> QuestEventMenu.openDetail(gui, p, null)));
                 }
                 case 45 -> {
                     gui.sound(p, "open");
@@ -175,7 +188,14 @@ public final class EventMenuListener implements Listener {
                 }
                 case 49 -> {
                     gui.sound(p, "open");
-                    if (saver != null) saver.apply(p, s.questId, s.stageId, s.config.copy());
+                    if (saver != null) {
+                        try {
+                            saver.apply(p, s.questId, s.stageId, s.config.copy().sanitize());
+                            p.sendMessage("§a이벤트 적용 완료.");
+                        } catch (Throwable t) {
+                            p.sendMessage("§c이벤트 적용 실패: " + t.getMessage());
+                        }
+                    }
                     p.closeInventory();
                 }
             }
@@ -198,7 +218,8 @@ public final class EventMenuListener implements Listener {
     public void onDrag(InventoryDragEvent e) {
         if (!(e.getInventory().getHolder() instanceof GuiHolder h)) return;
         String id = h.id();
-        if (id.equals("EVENT_LIST") || id.equals("EVENT_DETAIL") || id.equals("CUSTOM_EVENT")) e.setCancelled(true);
+        if (id.equals("EVENT_LIST") || id.equals("EVENT_DETAIL") || id.equals("CUSTOM_EVENT"))
+            e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -210,12 +231,12 @@ public final class EventMenuListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onQuit(PlayerQuitEvent e) {
-        ChatInputManager.cancelFor(e.getPlayer());
+        ChatInput.get().cancel(e.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChat(AsyncPlayerChatEvent e) {
-        if (ChatInputManager.handleChat(e.getPlayer(), e.getMessage())) {
+        if (ChatInput.get().handle(e.getPlayer(), e.getMessage())) {
             e.setCancelled(true);
         }
     }

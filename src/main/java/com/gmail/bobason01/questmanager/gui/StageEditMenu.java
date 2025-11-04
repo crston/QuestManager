@@ -7,28 +7,33 @@ import com.gmail.bobason01.questmanager.gui.stageedit.StageRewardsMenu;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
-import org.bukkit.inventory.*;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * StageEditMenu
- * - 퀘스트의 스테이지 목록과 기본 편집 동작을 제공
- * - 호출 시그니처:
- *   open(Player, String questId)
- *   click(Player, String questId, int slot, ClickType)
- * - 제공 기능:
- *   좌클릭: 해당 스테이지 이벤트 선택 메뉴로 이동
- *   쉬프트+좌클릭: 해당 스테이지 보상 편집
- *   쉬프트+우클릭: 해당 스테이지 조건 편집
- *   우클릭: 해당 스테이지 삭제 확인
- *   53번 슬롯: 새 스테이지 추가
- *   45번 슬롯: 뒤로 (퀘스트 편집)
- *   49번 슬롯: 닫기
+ * - 퀘스트 스테이지 목록 + 편집 동작
+ * 사용법:
+ *   new StageEditMenu(plugin).open(player, questId)
+ * 기능:
+ *   좌클릭: 이벤트 선택 메뉴로 이동
+ *   쉬프트+좌클릭: 보상 편집
+ *   쉬프트+우클릭: 조건 편집
+ *   우클릭: 스테이지 삭제 확인
+ *   53번: 스테이지 추가
+ *   45번: 뒤로 (퀘스트 편집)
+ *   49번: 닫기
  */
-public final class StageEditMenu {
+public final class StageEditMenu implements Listener {
 
     private static final int SIZE = 54;
     private static final int BACK_SLOT = 45;
@@ -46,6 +51,7 @@ public final class StageEditMenu {
 
     public StageEditMenu(QuestManagerPlugin plugin) {
         this.plugin = plugin;
+        Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
     public void open(Player p, String questId) {
@@ -60,52 +66,79 @@ public final class StageEditMenu {
         Inventory inv = Bukkit.createInventory(holder, SIZE, title);
         holder.setInventory(inv);
 
-        // 배경
         ItemStack pane = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        ItemMeta pm = pane.getItemMeta(); pm.setDisplayName(" "); pane.setItemMeta(pm);
+        ItemMeta pm = pane.getItemMeta();
+        pm.setDisplayName(" ");
+        pane.setItemMeta(pm);
         for (int i = 0; i < inv.getSize(); i++) inv.setItem(i, pane);
 
-        // 네비게이션
         inv.setItem(BACK_SLOT, icon(Material.ARROW, "§f뒤로", null));
         inv.setItem(CLOSE_SLOT, icon(Material.BARRIER, "§f닫기", null));
         inv.setItem(ADD_SLOT, icon(Material.LIME_CONCRETE, "§a스테이지 추가", List.of("§7클릭: stageN 추가")));
 
-        // 스테이지 목록
-        List<Map.Entry<String, QuestStage>> entries = new ArrayList<>(def.getAllRewardSets().size());
-        // 실제로는 stages를 나열해야 한다
-        List<String> ids = new ArrayList<>(def.stageIds());
         int idx = 0;
-        for (String sid : ids) {
+        for (String sid : def.stageIds()) {
+            if (idx >= GRID.length) break;
             QuestStage st = def.getStage(sid);
             if (st == null) continue;
-            if (idx >= GRID.length) break;
 
             List<String> lore = new ArrayList<>();
             lore.add("§7ID: §f" + st.getId());
-            lore.add("§7이벤트: §f" + st.getEvent());
+            lore.add("§7이벤트: §f" + (st.getEvent() == null ? "CUSTOM" : st.getEvent()));
             lore.add("");
             lore.add("§e좌클릭: 이벤트 선택");
             lore.add("§e쉬프트+좌클릭: 보상 편집");
             lore.add("§e쉬프트+우클릭: 조건 편집");
             lore.add("§e우클릭: 스테이지 삭제");
 
-            inv.setItem(GRID[idx++], icon(Material.BOOK, "§f" + st.getName(), lore));
+            inv.setItem(GRID[idx++], icon(Material.BOOK, "§f" + (st.getName() == null ? st.getId() : st.getName()), lore));
         }
 
         try { plugin.sound().play(p, "open"); } catch (Throwable ignored) {}
         p.openInventory(inv);
     }
 
+    @EventHandler
+    public void onClick(InventoryClickEvent e) {
+        if (!(e.getInventory().getHolder() instanceof GuiHolder gh)) return;
+        String id = gh.id();
+        if (id == null || !id.startsWith("STAGE_EDIT:")) return;
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+
+        int raw = e.getRawSlot();
+        if (raw < e.getInventory().getSize()) e.setCancelled(true);
+
+        String questId = id.substring("STAGE_EDIT:".length());
+        click(p, questId, raw, e.getClick());
+    }
+
+    @EventHandler
+    public void onDrag(InventoryDragEvent e) {
+        if (!(e.getInventory().getHolder() instanceof GuiHolder gh)) return;
+        String id = gh.id();
+        if (id == null || !id.startsWith("STAGE_EDIT:")) return;
+        e.setCancelled(true);
+    }
+
     public void click(Player p, String questId, int slot, ClickType type) {
         QuestDefinition def = plugin.repo().get(questId);
         if (def == null) return;
 
-        // 네비게이션
-        if (slot == BACK_SLOT) { Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().edit().open(p, questId)); return; }
-        if (slot == CLOSE_SLOT) { p.closeInventory(); return; }
-        if (slot == ADD_SLOT)   { addStage(def); plugin.repo().save(def); Bukkit.getScheduler().runTask(plugin, () -> open(p, questId)); return; }
+        if (slot == BACK_SLOT) {
+            Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().edit().open(p, questId));
+            return;
+        }
+        if (slot == CLOSE_SLOT) {
+            p.closeInventory();
+            return;
+        }
+        if (slot == ADD_SLOT) {
+            addStage(def);
+            plugin.repo().save(def);
+            Bukkit.getScheduler().runTask(plugin, () -> open(p, questId));
+            return;
+        }
 
-        // 그리드 클릭 처리
         int index = indexFromSlot(slot);
         if (index < 0) return;
 
@@ -114,27 +147,21 @@ public final class StageEditMenu {
         QuestStage st = def.getStage(stageId);
         if (st == null) return;
 
-        // 쉬프트+좌클릭: 보상 편집
         if (type.isLeftClick() && type.isShiftClick()) {
             plugin.gui().putSession(p, "reward_back_target", questId);
-            Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().stageRewards().open(p, questId, stageId, new StageRewardsMenu.RewardData()));
+            Bukkit.getScheduler().runTask(plugin, () ->
+                    plugin.gui().stageRewards().open(p, questId, stageId, new StageRewardsMenu.RewardData()));
             return;
         }
 
-        // 쉬프트+우클릭: 조건 편집
         if (type.isRightClick() && type.isShiftClick()) {
             Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().stageConditions().openStrings(
-                    p,
-                    questId,
-                    stageId,
-                    st.getStartConditions(),
-                    st.getSuccessConditions(),
-                    st.getFailConditions()
+                    p, questId, stageId,
+                    st.getStartConditions(), st.getSuccessConditions(), st.getFailConditions()
             ));
             return;
         }
 
-        // 우클릭: 삭제 확인
         if (type.isRightClick()) {
             plugin.gui().confirm().open(p, "§c스테이지 삭제: " + stageId + " ?", new ConfirmMenu.Handler() {
                 @Override public void onYes(Player pp) {
@@ -149,14 +176,12 @@ public final class StageEditMenu {
             return;
         }
 
-        // 좌클릭: 이벤트 선택 메뉴
         if (type.isLeftClick()) {
             Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().eventSelector().open(p, questId, stageId));
         }
     }
 
     private void addStage(QuestDefinition def) {
-        // stage0, stage1 ... 비어있는 첫 아이디를 찾는다
         int n = 0;
         while (def.hasStage("stage" + n)) n++;
         String id = "stage" + n;
