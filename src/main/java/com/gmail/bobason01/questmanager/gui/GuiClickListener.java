@@ -14,9 +14,8 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * GuiClickListener
- * - 모든 GUI 클릭 및 닫기 이벤트 중앙 처리기
- * - 각 메뉴별 click() 메서드로 분기
- * - 안전한 비동기/동기 연동 및 세션 자동 관리
+ * - 모든 GUI 클릭/닫기 이벤트 중앙 라우팅
+ * - GUI 식별자(id)에 따라 GuiManager 서브 시스템에 위임
  */
 public final class GuiClickListener implements Listener {
 
@@ -29,35 +28,23 @@ public final class GuiClickListener implements Listener {
 
     @EventHandler
     public void onClick(InventoryClickEvent e) {
-        if (!(e.getWhoClicked() instanceof Player p)) return;
+        if (!(e.getWhoClicked() instanceof Player)) return;
+        Player p = (Player) e.getWhoClicked();
         if (!(e.getInventory().getHolder() instanceof GuiHolder holder)) return;
 
         String menu = holder.id();
         int slot = e.getSlot();
         ClickType type = e.getClick();
-        e.setCancelled(true); // GUI 내 아이템 이동 방지
-
         Inventory inv = e.getInventory();
         if (menu == null) return;
+        boolean cancel = true;
 
         try {
             switch (menu.toUpperCase()) {
-                // ===========================
-                // 퀘스트 목록 (메인 메뉴)
-                // ===========================
-                case "QUEST_LIST" -> {
-                    plugin.gui().list().click(p, inv, slot, type);
-                    return;
-                }
-
-                // ===========================
-                // 퀘스트 편집 GUI
-                // ===========================
+                case "QUEST_LIST" -> plugin.gui().list().click(p, inv, slot, type);
                 case "QUEST_EDIT" -> {
                     QuestDefinition def = resolveQuest(inv);
-                    if (def == null) return;
-
-                    // 아이콘 설정 슬롯(10번)에 커서 아이템 드래그 시
+                    if (def == null) break;
                     if (slot == 10) {
                         ItemStack cursor = e.getCursor();
                         if (cursor != null && !cursor.getType().isAir()) {
@@ -66,78 +53,71 @@ public final class GuiClickListener implements Listener {
                                     ? cursor.getItemMeta().getCustomModelData() : 0);
                             plugin.repo().save(def);
                             Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().edit().open(p, def.getId()));
-                            return;
+                            break;
                         }
                     }
-                    plugin.gui().edit().click(p, def, slot, type);
-                    return;
+                    plugin.gui().edit().click(p, p.getOpenInventory().getTopInventory(), slot, type);
                 }
-
-                // ===========================
-                // 스테이지 편집 GUI
-                // ===========================
                 case "STAGE_EDIT" -> {
                     String questId = extractQuestId(e.getView().getTitle());
                     plugin.gui().stage().click(p, questId, slot, type);
-                    return;
                 }
-
-                // ===========================
-                // 스테이지 이벤트 GUI
-                // ===========================
                 case "STAGE_EVENT" -> {
                     String questId = extractQuestId(e.getView().getTitle());
                     String stageId = extractStageId(e.getView().getTitle());
-                    plugin.gui().event().click(p, questId, stageId, slot, type);
-                    return;
+                    plugin.gui().customEvent().click(p, questId, stageId, slot, type);
                 }
-
-                // ===========================
-                // 리더보드 GUI
-                // ===========================
-                case "LEADER", "QM_LEADERBOARD" -> {
-                    plugin.gui().leaders().click(p, inv, slot);
-                    return;
+                case "STAGE_EVENT_SELECT" -> {
+                    String questId = extractQuestId(e.getView().getTitle());
+                    String stageId = extractStageId(e.getView().getTitle());
+                    plugin.gui().eventSelector().click(p, questId, stageId, slot, type, inv);
                 }
-
-                // ===========================
-                // 확인/취소 메뉴 (예: 퀘스트 취소 확인 등)
-                // ===========================
-                case "CONFIRM_CANCEL", "CONFIRM_GENERIC" -> {
-                    plugin.gui().confirm().click(p, inv, slot);
-                    return;
+                case "STAGE_COND_START" -> {
+                    String questId = extractQuestId(e.getView().getTitle());
+                    String stageId = extractStageId(e.getView().getTitle());
+                    plugin.gui().condStart().click(p, questId, stageId, slot, type);
                 }
-
+                case "STAGE_COND_SUCCESS" -> {
+                    String questId = extractQuestId(e.getView().getTitle());
+                    String stageId = extractStageId(e.getView().getTitle());
+                    plugin.gui().condSuccess().click(p, questId, stageId, slot, type);
+                }
+                case "STAGE_COND_FAIL" -> {
+                    String questId = extractQuestId(e.getView().getTitle());
+                    String stageId = extractStageId(e.getView().getTitle());
+                    plugin.gui().condFail().click(p, questId, stageId, slot, type);
+                }
+                case "STAGE_REWARD" -> {
+                    // StageRewardsMenu 내부에서 리스너 처리됨 → 별도 처리 불필요
+                    cancel = true;
+                }
+                case "LEADER", "QM_LEADERBOARD" -> plugin.gui().leaderboard().click(p, inv, slot);
                 default -> {
-                    // 인식되지 않은 GUI — 무시
+                    if (menu.startsWith("CONFIRM_")) plugin.gui().confirm().click(p, inv, slot);
                 }
             }
         } catch (Exception ex) {
-            p.sendMessage("§cGUI 처리 중 오류가 발생했습니다: " + ex.getMessage());
+            p.sendMessage("§cGUI 오류: " + ex.getMessage());
             ex.printStackTrace();
         }
+        if (cancel) e.setCancelled(true);
     }
 
     @EventHandler
     public void onClose(InventoryCloseEvent e) {
         if (!(e.getPlayer() instanceof Player p)) return;
         if (!(e.getInventory().getHolder() instanceof GuiHolder)) return;
-
-        // GUI 닫힐 때 세션 캐시 정리
         plugin.gui().removeSession(p);
     }
 
-    // ==============================
-    // 내부 헬퍼 메서드
-    // ==============================
-
     private QuestDefinition resolveQuest(Inventory inv) {
-        if (!(inv.getHolder() instanceof GuiHolder holder)) return null;
+        if (!(inv.getHolder() instanceof GuiHolder)) return null;
+        GuiHolder holder = (GuiHolder) inv.getHolder();
         String id = holder.id();
         if (id == null || id.isEmpty()) return null;
         if (id.equalsIgnoreCase("QUEST_EDIT")) {
-            String questId = extractQuestId(inv.getViewers().isEmpty()
-                    ? "" : inv.getViewers().get(0).getOpenInventory().getTitle());
+            String questId = extractQuestId(inv.getViewers().isEmpty() ? "" :
+                    inv.getViewers().get(0).getOpenInventory().getTitle());
             return plugin.repo().get(questId);
         }
         return null;

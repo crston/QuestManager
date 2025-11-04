@@ -1,167 +1,140 @@
 package com.gmail.bobason01.questmanager.core.quest;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
+import com.gmail.bobason01.questmanager.core.condition.ConditionEvaluator;
+import com.gmail.bobason01.questmanager.core.progress.ProgressRepository;
+import com.gmail.bobason01.questmanager.core.progress.QuestProgress;
+import com.gmail.bobason01.questmanager.core.progress.StageProgress;
+import com.gmail.bobason01.questmanager.core.progress.QuestProgress.State;
+import com.gmail.bobason01.questmanager.core.reward.RewardExecutor;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.stream.Collectors;
 
+/**
+ * QuestManager
+ * - 퀘스트 진행과 데이터 접근의 핵심 컨트롤러
+ */
 public final class QuestManager {
 
     private final QuestManagerPlugin plugin;
     private final QuestRepository repo;
-    private final QuestProgressStore store;
-    private final Map<UUID, Set<String>> playerIndex = new ConcurrentHashMap<>();
-    private final ConcurrentMap<UUID, Map<String, QuestProgress>> playerCache = new ConcurrentHashMap<>();
+    private final ProgressRepository progressRepo;
+    private final Map<UUID, Map<String, QuestProgress>> activeCache = new ConcurrentHashMap<>();
 
     public QuestManager(QuestManagerPlugin plugin) {
         this.plugin = plugin;
         this.repo = plugin.repo();
-        this.store = plugin.progress();
+        this.progressRepo = plugin.progress();
     }
 
-    public QuestManager(QuestManagerPlugin plugin, QuestRepository repo) {
-        this.plugin = plugin;
-        this.repo = repo != null ? repo : plugin.repo();
-        this.store = plugin.progress();
+    // 조회 관련
+    public Collection<QuestDefinition> all() { return repo.all(); }
+
+    public QuestDefinition getQuest(String id) { return repo.get(id); }
+
+    public QuestProgress getProgress(UUID uuid, String questId) {
+        return progressRepo.get(uuid, questId);
     }
 
-    public Collection<QuestDefinition> all() {
-        return repo.all();
-    }
-
-    public QuestDefinition getQuest(String id) {
-        if (id == null) return null;
-        return repo.get(id);
-    }
-
-    public boolean deleteQuest(String id) {
-        if (id == null || repo.get(id) == null) return false;
-        repo.delete(id);
-        return true;
-    }
-
-    public Collection<QuestProgress> getAllProgress(Player p) {
-        if (p == null) return Collections.emptyList();
-        UUID u = p.getUniqueId();
-        List<QuestDefinition> defs = new ArrayList<>(repo.all());
-        if (defs.isEmpty()) return Collections.emptyList();
-        Set<String> idx = playerIndex.computeIfAbsent(u, k -> ConcurrentHashMap.newKeySet());
-        List<QuestProgress> list = new ArrayList<>(defs.size());
-        for (QuestDefinition d : defs) {
-            if (d == null || d.getId() == null) continue;
-            QuestProgress qp = store.get(u, d.getId().toLowerCase(Locale.ROOT));
-            idx.add(d.getId().toLowerCase(Locale.ROOT));
-            list.add(qp);
-        }
-        return list;
-    }
-
-    public QuestProgress getProgress(Player p, String questId) {
-        if (p == null || questId == null) return null;
-        UUID u = p.getUniqueId();
-        String q = questId.toLowerCase(Locale.ROOT);
-        playerIndex.computeIfAbsent(u, k -> ConcurrentHashMap.newKeySet()).add(q);
-        return store.get(u, q);
-    }
-
-    public StageProgress getStageProgress(Player p, String questId, String stageId) {
-        QuestProgress qp = getProgress(p, questId);
+    public StageProgress getStageProgress(Player player, String questId, String stageId) {
+        QuestProgress qp = progressRepo.get(player.getUniqueId(), questId);
         if (qp == null) return null;
-        double cur = qp.getProgress();
-        double max = 0;
-        return new StageProgress(stageId, cur, max);
+        return new StageProgress("stage" + qp.getStageIndex(), qp.getStageProgress());
     }
 
-    public void saveProgress(UUID player) {
-        if (player == null) return;
-        store.save(player);
+    public boolean isCompleted(UUID playerId, String questId) {
+        QuestProgress prog = progressRepo.getOrCreate(playerId, questId);
+        return prog.isCompleted();
     }
+
+    // 진행 로직
+    public void startQuest(Player p, String questId) {
+        QuestDefinition def = repo.get(questId);
+        if (def == null) { p.sendMessage("§c존재하지 않는 퀘스트입니다."); return; }
+        if (def.getStages().isEmpty()) { p.sendMessage("§c스테이지가 없습니다."); return; }
+
+        QuestProgress prog = progressRepo.getOrCreate(p.getUniqueId(), questId);
+        if (prog.isActive()) { p.sendMessage("§e이미 진행 중입니다."); return; }
+
+        QuestStage first = def.getStageByIndex(0);
+        if (first != null && !ConditionEvaluator.all(plugin, p, first.getStartConditions())) {
+            p.sendMessage("§c시작 조건을 충족하지 못했습니다."); return;
+        }
+
+        prog.start(0);
+        progressRepo.putAndSave(prog);
+        p.sendMessage("§a퀘스트 시작: §f" + def.getName());
+    }
+
+    public void completeStage(Player p, String questId) {
+        QuestDefinition def = repo.get(questId);
+        if (def == null) { p.sendMessage("§c존재하지 않는 퀘스트입니다."); return; }
+
+        QuestProgress prog = progressRepo.getOrCreate(p.getUniqueId(), questId);
+        if (!prog.isActive()) { p.sendMessage("§c진행 중이 아닙니다."); return; }
+
+        int index = prog.getStageIndex();
+        QuestStage stage = def.getStageByIndex(index);
+        if (stage == null) { p.sendMessage("§c단계 정보를 찾을 수 없습니다."); return; }
+
+        if (ConditionEvaluator.any(plugin, p, stage.getFailConditions())) {
+            prog.fail(); progressRepo.putAndSave(prog);
+            p.sendMessage("§c실패 조건 충족으로 퀘스트 실패!"); return;
+        }
+
+        if (!ConditionEvaluator.all(plugin, p, stage.getSuccessConditions())) {
+            p.sendMessage("§e성공 조건이 아직 충족되지 않았습니다."); return;
+        }
+
+        Bukkit.getScheduler().runTask(plugin, () -> RewardExecutor.execute(p, stage.getAllRewardSets()));
+
+        int next = index + 1;
+        if (next >= def.getStageCount()) {
+            prog.complete(); progressRepo.putAndSave(prog);
+            p.sendMessage("§b퀘스트 완료!");
+        } else {
+            prog.nextStage(); progressRepo.putAndSave(prog);
+            p.sendMessage("§a다음 단계로 이동했습니다. §7(" + (next + 1) + "/" + def.getStageCount() + ")");
+        }
+    }
+
+    public void cancelQuest(Player p, String questId) {
+        QuestProgress prog = progressRepo.getOrCreate(p.getUniqueId(), questId);
+        if (prog.getState() == State.NONE) {
+            p.sendMessage("§c시작되지 않았습니다."); return;
+        }
+        prog.cancel();
+        progressRepo.putAndSave(prog);
+        p.sendMessage("§7퀘스트가 취소되었습니다.");
+    }
+
+    public void failQuest(Player p, String questId) {
+        QuestProgress prog = progressRepo.getOrCreate(p.getUniqueId(), questId);
+        prog.fail(); progressRepo.putAndSave(prog);
+        p.sendMessage("§c퀘스트 실패: §f" + questId);
+    }
+
+    public void resetQuest(Player p, String questId) {
+        QuestProgress prog = progressRepo.getOrCreate(p.getUniqueId(), questId);
+        prog.reset(); progressRepo.putAndSave(prog);
+        p.sendMessage("§7퀘스트 진행도가 초기화되었습니다.");
+    }
+
+    // 캐시 관리
+    public void clearPlayer(UUID uuid) { activeCache.remove(uuid); }
+
+    public void clearAll() { activeCache.clear(); }
 
     public void saveAllProgressSync() {
-        store.saveAll();
-    }
-
-    public void clearPlayer(UUID id) {
-        if (id == null) return;
-        playerIndex.remove(id);
-    }
-
-    public void shutdown() {
-        try { store.saveAll(); } catch (Throwable ignored) {}
-        playerIndex.clear();
-    }
-
-    public void handleBlockBreak(Player p, Material type) {
-        if (p == null || !p.isOnline()) return;
-        UUID u = p.getUniqueId();
-        Set<String> ids = playerIndex.getOrDefault(u, Collections.emptySet());
-        if (ids.isEmpty()) return;
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            boolean changed = false;
-            for (String qid : ids) {
-                QuestDefinition def = repo.get(qid);
-                if (def == null) continue;
-                boolean listens = false;
-                List<QuestStage> stages = def.getStages();
-                for (QuestStage s : stages) {
-                    if (s == null) continue;
-                    String ev = s.getEvent() == null ? "" : s.getEvent().toUpperCase(Locale.ROOT);
-                    if (ev.equals("BLOCK_BREAK")) { listens = true; break; }
-                }
-                if (!listens) continue;
-                QuestProgress qp = store.get(u, qid);
-                qp.increment(1);
-                changed = true;
+        try {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                progressRepo.save(p.getUniqueId());
             }
-            if (changed) store.save(u);
-        });
-    }
-
-    public List<String> questIds() {
-        return repo.all().stream()
-                .map(QuestDefinition::getId)
-                .filter(Objects::nonNull)
-                .map(s -> s.toLowerCase(Locale.ROOT))
-                .collect(Collectors.toList());
-    }
-
-    public int getPoints(UUID uuid) {
-        Map<String, QuestProgress> map = playerCache.get(uuid);
-        if (map == null || map.isEmpty()) return 0;
-
-        int total = 0;
-        for (QuestProgress qp : map.values()) {
-            try {
-                if (qp.isCompleted()) {
-                    QuestDefinition def = plugin.repo().get(qp.getQuestId());
-                    if (def != null) total += def.getRewardPoints();
-                }
-            } catch (Exception ignored) {
-            }
+        } catch (Throwable t) {
+            plugin.getLogger().warning("[QuestManager] saveAllProgressSync failed: " + t.getMessage());
         }
-        return total;
-    }
-
-    public int getCompletedCount(UUID uuid) {
-        Map<String, QuestProgress> map = playerCache.get(uuid);
-        if (map == null || map.isEmpty()) return 0;
-
-        int count = 0;
-        for (QuestProgress qp : map.values()) {
-            try {
-                if (qp.isCompleted()) count++;
-            } catch (Exception ignored) {
-            }
-        }
-        return count;
-    }
-
-    public Map<String, QuestProgress> getProgresses(UUID uuid) {
-        return playerCache.computeIfAbsent(uuid, id -> new HashMap<>());
     }
 }

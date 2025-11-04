@@ -3,19 +3,24 @@ main: com.gmail.bobason01.questmanager.QuestManagerPlugin
 version: 1.1
 api-version: 1.13
 author: crston
-softdepend: [PlaceholderAPI, Vault]
+description: Advanced Quest System for Paper / Purpur
+depend: [Vault]
+softdepend: [PlaceholderAPI, Citizens, DecentHolograms, HolographicDisplays]
 commands:
   questmanager:
-    description: QuestManager main command
-    aliases: [qm]
-    usage: /questmanager <subcommand>
-    permission: questmanager.admin
+    description: Admin commands for QuestManager
+    usage: /questmanager <args>
+    aliases: [qm, qmanager]
   quest:
-    description: Quest command
+    description: Open quest GUI
     usage: /quest
-    aliases: [quests,q]
+  quests:
+    description: Open quest list GUI
+    usage: /quests
+  questassign:
+    description: Assign quest to player/entity
+    usage: /questassign <player|entity> <name|uuid> <questId>
 permissions:
-  questmanager.use:
-    default: true
   questmanager.admin:
+    description: Allows admin control
     default: op

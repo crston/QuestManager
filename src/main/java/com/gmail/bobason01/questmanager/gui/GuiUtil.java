@@ -3,7 +3,7 @@ package com.gmail.bobason01.questmanager.gui;
 import com.gmail.bobason01.questmanager.core.quest.QuestDefinition;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.List;
@@ -29,13 +29,11 @@ public final class GuiUtil {
         return i;
     }
 
-    /** 간단한 기본 아이콘 생성 (간단 장식용) */
     public static ItemStack simpleIcon(Material mat, String name, List<String> lore) {
         ItemStack i = new ItemStack(mat);
         ItemMeta m = i.getItemMeta();
         if (name != null) m.setDisplayName(name.replace('&', '§'));
-        if (lore != null && !lore.isEmpty())
-            m.setLore(lore.stream().map(s -> s.replace('&', '§')).toList());
+        if (lore != null && !lore.isEmpty()) m.setLore(lore.stream().map(s -> s.replace('&', '§')).toList());
         i.setItemMeta(m);
         return i;
     }

@@ -1,17 +1,32 @@
 package com.gmail.bobason01.questmanager.core.quest;
 
-import java.io.Closeable;
-import java.util.Collection;
+import java.util.List;
 
-public interface QuestStorageAdapter extends Closeable {
+/**
+ * QuestStorageAdapter
+ * Storage abstraction for quests
+ * Implementations must be thread safe or guard their own concurrency
+ */
+public interface QuestStorageAdapter {
 
-    Collection<QuestDefinition> loadAll();
+    /**
+     * Load all quests from storage
+     * May be called on server startup
+     */
+    List<QuestDefinition> loadAll();
 
+    /**
+     * Load a single quest by id
+     */
     QuestDefinition load(String id);
 
-    void save(QuestDefinition def);
+    /**
+     * Save a quest to storage, overwriting if exists
+     */
+    boolean save(QuestDefinition def);
 
-    void delete(String id);
-
-    void close();
+    /**
+     * Delete a quest from storage by id
+     */
+    boolean delete(String id);
 }

@@ -1,24 +1,27 @@
 package com.gmail.bobason01.questmanager.gui;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
-import com.gmail.bobason01.questmanager.core.quest.QuestDefinition;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
+import org.bukkit.event.*;
 import org.bukkit.event.inventory.*;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 
-import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class GuiListener implements Listener {
 
     private final QuestManagerPlugin plugin;
+    private final GuiManager gui;
+    private final ConcurrentHashMap<UUID, Long> cooldown = new ConcurrentHashMap<>();
 
-    public GuiListener(QuestManagerPlugin plugin) {
+    public GuiListener(QuestManagerPlugin plugin, GuiManager gui) {
         this.plugin = plugin;
+        this.gui = gui;
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
@@ -26,125 +29,122 @@ public final class GuiListener implements Listener {
     public void onOpen(InventoryOpenEvent e) {
         if (!(e.getPlayer() instanceof Player p)) return;
         if (!(e.getInventory().getHolder() instanceof GuiHolder)) return;
-        plugin.sound().play(p, "open");
+        safePlay(p, "open");
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onDrag(InventoryDragEvent e) {
-        if (e.getInventory().getHolder() instanceof GuiHolder) e.setCancelled(true);
+        if (!(e.getInventory().getHolder() instanceof GuiHolder)) return;
+        e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
-        Inventory top = e.getView().getTopInventory();
-        if (!(top.getHolder() instanceof GuiHolder holder)) return;
-        if (e.getClickedInventory() == null) { e.setCancelled(true); return; }
+        Inventory inv = e.getInventory();
+        if (!(inv.getHolder() instanceof GuiHolder gh)) return;
 
-        boolean clickedTop = e.getClickedInventory().equals(top);
-        if (!clickedTop) {
-            if (e.getAction() == InventoryAction.MOVE_TO_OTHER_INVENTORY) e.setCancelled(true);
-            return;
-        }
+        long now = System.currentTimeMillis();
+        long last = cooldown.getOrDefault(p.getUniqueId(), 0L);
+        if (now - last < 120) { e.setCancelled(true); return; }
+        cooldown.put(p.getUniqueId(), now);
 
         e.setCancelled(true);
-        int slot = e.getSlot();
+        int slot = e.getRawSlot();
         ClickType type = e.getClick();
+        String kind = gh.getType();
+        String head = kind.split(":", 2)[0];
 
-        try {
-            switch (holder.id().toUpperCase(Locale.ROOT)) {
-                case "QUEST_LIST" -> handleQuestList(p, top, slot, type);
-                case "QUEST_EDIT" -> handleQuestEdit(p, e, slot, type);
-                case "STAGE_EDIT" -> handleStageEdit(p, e, slot, type);
-                case "STAGE_EVENT" -> handleStageEvent(p, e, slot, type);
-                case "LEADER" -> {
-                    plugin.sound().play(p, "click_generic");
-                    plugin.gui().leaders().click(p, top, slot);
-                }
-                default -> {}
-            }
-        } catch (Exception ex) {
-            p.sendMessage("§cGUI 처리 중 오류: " + ex.getMessage());
-            ex.printStackTrace();
+        switch (head) {
+            case "MAIN" -> handleMain(p, slot);
+            case "AVAILABLE" -> handleAvailable(p, slot, type);
+            case "LEADER" -> handleLeader(p, slot, type);
+            case "QUEST_DETAIL" -> handleQuestDetail(p, kind, slot);
+            case "STAGE_EDIT" -> handleStageEdit(p, inv, slot, type);
+            case "REWARD" -> handleReward(p, slot);
+            default -> {}
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onClose(InventoryCloseEvent e) {
-        Inventory inv = e.getInventory();
-        if (!(inv.getHolder() instanceof GuiHolder)) return;
         if (!(e.getPlayer() instanceof Player p)) return;
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!(p.getOpenInventory().getTopInventory().getHolder() instanceof GuiHolder)) {
-                if (!plugin.chat().isAwaiting(p)) plugin.chat().cancelIfWaiting(p);
-            }
-        }, 2L);
+        if (!(e.getInventory().getHolder() instanceof GuiHolder)) return;
+        cooldown.remove(p.getUniqueId());
     }
 
-    private void handleQuestList(Player p, Inventory inv, int slot, ClickType type) {
-        if (slot == 48) {
-            plugin.sound().play(p, "click_generic");
-            plugin.gui().list().click(p, inv, slot, type);
-            return;
+    private void handleMain(Player p, int slot) {
+        if (slot == 20) gui.available().open(p, 0);
+        else if (slot == 24) gui.leaderboard().open(p, 0);
+        else if (slot == 8) { gui.toggleSortState(p); gui.openMain(p); }
+        else safePlay(p, "click");
+    }
+
+    private void handleAvailable(Player p, int slot, ClickType type) {
+        if (slot == 8) { gui.toggleSortState(p); gui.available().open(p, 0); return; }
+        if (slot == 45) { gui.available().open(p, 0); return; }
+        if (slot == 49) { gui.openMain(p); return; }
+        if (slot == 53) { gui.available().open(p, 1); return; }
+
+        ItemStack clicked = p.getOpenInventory().getItem(slot);
+        if (clicked != null && clicked.hasItemMeta() && clicked.getItemMeta().hasDisplayName()) {
+            String name = ChatColor.stripColor(clicked.getItemMeta().getDisplayName());
+            gui.questDetail().open(p, name);
         }
-        plugin.sound().play(p, isNavSlot(slot) ? "navigate" : "click_generic");
-        plugin.gui().list().click(p, inv, slot, type);
     }
 
-    private void handleQuestEdit(Player p, InventoryClickEvent e, int slot, ClickType type) {
-        String title = e.getView().getTitle();
-        String qname = parseQuestNameFromEditTitle(title);
-        if (qname == null) { plugin.sound().play(p, "error"); return; }
-        QuestDefinition def = plugin.repo().all().stream()
-                .filter(d -> ChatColor.stripColor(d.getName()).equals(ChatColor.stripColor(qname)))
-                .findFirst().orElse(null);
-        if (def == null) { plugin.sound().play(p, "error"); return; }
-        plugin.gui().edit().click(p, def, slot, type);
+    private void handleLeader(Player p, int slot, ClickType type) {
+        if (slot == 8) { gui.toggleSortState(p); gui.leaderboard().open(p, 0); }
+        else if (slot == 45) gui.leaderboard().open(p, 0);
+        else if (slot == 49) gui.openMain(p);
+        else if (slot == 53) gui.leaderboard().open(p, 1);
     }
 
-    private void handleStageEdit(Player p, InventoryClickEvent e, int slot, ClickType type) {
-        String title = e.getView().getTitle();
-        String questId = parseQuestIdFromStageTitle(title);
-        if (questId == null) { plugin.sound().play(p, "error"); return; }
-        plugin.gui().stage().click(p, questId, slot, type);
+    private void handleQuestDetail(Player p, String kind, int slot) {
+        String[] sp = kind.split(":", 2);
+        String questId = sp.length > 1 ? sp[1] : "";
+        if (slot == 21) {
+            p.sendMessage("§a퀘스트 시작");
+        } else if (slot == 22) {
+            gui.confirm().open(p, "퀘스트를 취소하시겠습니까", () -> p.sendMessage("§c퀘스트 취소 완료"),
+                    () -> gui.questDetail().open(p, questId));
+        } else if (slot == 23) {
+            gui.stage().open(p, questId);
+        } else if (slot == 49) {
+            gui.available().open(p, 0);
+        } else if (slot == 8) {
+            gui.toggleSortState(p);
+            gui.questDetail().open(p, questId);
+        }
     }
 
-    private void handleStageEvent(Player p, InventoryClickEvent e, int slot, ClickType type) {
-        String title = e.getView().getTitle();
-        String[] ctx = parseQuestAndStageFromEventTitle(title);
-        if (ctx == null) { plugin.sound().play(p, "error"); return; }
-        plugin.gui().event().click(p, ctx[0], ctx[1], slot, type);
+    private void handleStageEdit(Player p, Inventory inv, int slot, ClickType type) {
+        String title = p.getOpenInventory().getTitle();
+
+        String questId = extractQuestId(title);
+        if (questId == null) return;
+        if (slot == 4) {
+            gui.stage().open(p, questId);
+        } else if (slot == 7) {
+            gui.stageRewards().open(p, questId, "0", new com.gmail.bobason01.questmanager.gui.stageedit.StageRewardsMenu.RewardData());
+        } else if (slot == 49) {
+            gui.questDetail().open(p, questId);
+        }
     }
 
-    private boolean isNavSlot(int slot) {
-        return slot == 45 || slot == 53 || slot == 32 || slot == 49;
+    private void handleReward(Player p, int slot) {
+        if (slot == 49) gui.openMain(p);
     }
 
-    private String parseQuestNameFromEditTitle(String title) {
+    private String extractQuestId(String title) {
         if (title == null) return null;
-        String plain = ChatColor.stripColor(title);
-        int idx = plain.indexOf(":");
-        if (idx < 0) return null;
-        String name = plain.substring(idx + 1).trim();
-        return name.isEmpty() ? null : name;
+        int c = title.indexOf(':');
+        if (c < 0) return null;
+        return title.substring(c + 1).trim();
     }
 
-    private String parseQuestIdFromStageTitle(String title) {
-        if (title == null) return null;
-        String plain = ChatColor.stripColor(title);
-        int idx = plain.indexOf(" ");
-        if (idx <= 0) return plain;
-        return plain.substring(0, idx).trim();
-    }
-
-    private String[] parseQuestAndStageFromEventTitle(String title) {
-        if (title == null) return null;
-        String plain = ChatColor.stripColor(title);
-        int sep = plain.indexOf("::");
-        if (sep <= 0) return null;
-        String q = plain.substring(0, sep).trim();
-        String s = plain.substring(sep + 2).trim();
-        if (q.isEmpty() || s.isEmpty()) return null;
-        return new String[]{q, s};
+    private void safePlay(Player p, String key) {
+        try { plugin.sound().play(p, key); }
+        catch (Throwable ignored) { p.playSound(p.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1f); }
     }
 }

@@ -1,106 +1,43 @@
-io-thread-pool: 4
-performance:
-  mode: normal
+# ==========================
+# QuestManager 설정 파일
+# ==========================
 
+# 오토세이브 주기 (분 단위)
+autosave-interval: 10
+
+# 퀘스트 기본 설정
+quest:
+  default-icon: BOOK
+  default-model: 0
+  allow-public-quests: true
+  allow-cancel: true
+  default-cooldown: 60
+
+# 리더보드
+leaderboard:
+  enabled: true
+  update-interval: 120
+  sort: points  # points, completed, progress 중 선택
+
+# GUI 설정
 gui:
-  global:
-    default-flags: [HIDE_ATTRIBUTES, HIDE_ENCHANTS, HIDE_UNBREAKABLE]
-  main:
-    size: 54
-    title: "&bQuest Manager"
-    items:
-      sort:
-        slots: [3]
-        material: COMPASS
-        model: 0
-        name: "&fSort"
-        lore: ["&7Toggle order"]
-        movable: false
-      search:
-        slots: [5]
-        material: OAK_SIGN
-        model: 0
-        name: "&fSearch"
-        lore: ["&7Type in chat"]
-        movable: false
-      leaderboard:
-        slots: [8]
-        material: PLAYER_HEAD
-        model: 0
-        name: "&fLeaderboard"
-        lore: []
-        movable: false
-      prev-page:
-        slots: [45]
-        material: ARROW
-        model: 0
-        name: "&fPrev"
-        lore: []
-        movable: false
-      next-page:
-        slots: [53]
-        material: ARROW
-        model: 0
-        name: "&fNext"
-        lore: []
-        movable: false
-      quest-slot:
-        slots: [10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42]
-        material: AIR
-        model: 0
-        name: ""
-        lore: []
-        movable: false
-  leaderboard:
-    size: 54
-    title: "&bLeaderboard"
-    items:
-      back:
-        slots: [0]
-        material: BARRIER
-        model: 0
-        name: "&cBack"
-        lore: []
-        movable: false
-      sort:
-        slots: [4]
-        material: COMPASS
-        model: 0
-        name: "&fSort"
-        lore: []
-        movable: false
-      search:
-        slots: [8]
-        material: OAK_SIGN
-        model: 0
-        name: "&fSearch"
-        lore: []
-        movable: false
-      prev-page:
-        slots: [45]
-        material: ARROW
-        model: 0
-        name: "&fPrev"
-        lore: []
-        movable: false
-      next-page:
-        slots: [53]
-        material: ARROW
-        model: 0
-        name: "&fNext"
-        lore: []
-        movable: false
-      player-head:
-        slots: [10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42]
-        material: AIR
-        model: 0
-        name: ""
-        lore: []
-        movable: false
-progressbar:
-  length: 20
-  full-char: "■"
-  empty-char: "□"
-  color-full: "&a"
-  color-empty: "&7"
-autosave-interval: 6000
+  title-prefix: "&e[QuestManager] "
+  glass-fill: true
+  enable-search: true
+
+# 사운드 매핑 (gui_sounds.yml에서 정의)
+sounds:
+  open: gui_open
+  click: gui_click
+  confirm: gui_confirm
+  cancel: gui_cancel
+
+# 데이터 저장소
+storage:
+  type: FILE
+  mysql:
+    host: localhost
+    port: 3306
+    database: questmanager
+    username: root
+    password: password

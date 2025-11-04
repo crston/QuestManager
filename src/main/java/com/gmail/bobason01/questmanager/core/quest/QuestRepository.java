@@ -4,24 +4,28 @@ import com.gmail.bobason01.questmanager.QuestManagerPlugin;
 
 import java.io.File;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * QuestRepository
- * - 모든 퀘스트 데이터의 메모리 캐시 및 스토리지 연동
- * - 200인 서버에서도 TPS 하락 없는 비동기 설계
- * - 퀘스트 로드, 저장, 삭제, 조회 담당
+ * - In memory cache and async storage bridge
+ * - Designed for 200+ player servers
+ * - Read heavy, write light
  */
 public final class QuestRepository {
 
     private final QuestManagerPlugin plugin;
     private final QuestStorageAdapter storage;
 
-    // 메모리 캐시
+    // Memory cache
     private final Map<String, QuestDefinition> quests = new ConcurrentHashMap<>();
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
 
+    // IO pool for async saves
+    private final ExecutorService ioPool;
+
+    // Folder reference for default adapter
     private final File folder;
 
     public QuestRepository(QuestManagerPlugin plugin, QuestStorageAdapter storage) {
@@ -29,31 +33,41 @@ public final class QuestRepository {
         this.storage = storage;
         this.folder = new File(plugin.getDataFolder(), "quests");
         if (!folder.exists()) folder.mkdirs();
+        this.ioPool = new ThreadPoolExecutor(
+                Math.max(2, Runtime.getRuntime().availableProcessors() / 2),
+                Math.max(4, Runtime.getRuntime().availableProcessors()),
+                60L, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(1024),
+                r -> {
+                    Thread t = new Thread(r, "QuestRepo-IO");
+                    t.setDaemon(true);
+                    return t;
+                },
+                new ThreadPoolExecutor.CallerRunsPolicy()
+        );
         loadAll();
     }
 
     /**
-     * 모든 퀘스트 파일 로드
+     * Load all quests into memory cache
+     * Called at startup
      */
     public void loadAll() {
+        List<QuestDefinition> list = storage.loadAll();
         lock.writeLock().lock();
         try {
             quests.clear();
-            Collection<QuestDefinition> defs = storage.loadAll();
-            for (QuestDefinition def : defs) {
-                if (def != null && def.getId() != null)
-                    quests.put(def.getId().toLowerCase(Locale.ROOT), def);
+            for (QuestDefinition def : list) {
+                quests.put(def.getId().toLowerCase(Locale.ROOT), def);
             }
-            plugin.getLogger().info("[QuestManager] Loaded " + quests.size() + " quests.");
-        } catch (Throwable t) {
-            t.printStackTrace();
         } finally {
             lock.writeLock().unlock();
         }
+        plugin.getLogger().info("[QuestRepository] Loaded quests: " + quests.size());
     }
 
     /**
-     * 특정 퀘스트 조회
+     * Get quest by id (case insensitive)
      */
     public QuestDefinition get(String id) {
         if (id == null) return null;
@@ -66,79 +80,9 @@ public final class QuestRepository {
     }
 
     /**
-     * 퀘스트 이름 기반 조회 (GUI용)
+     * Return a snapshot list of all quests
      */
-    public QuestDefinition findByName(String name) {
-        if (name == null) return null;
-        lock.readLock().lock();
-        try {
-            for (QuestDefinition def : quests.values()) {
-                if (def.getName() != null && def.getName().equalsIgnoreCase(name))
-                    return def;
-            }
-            return null;
-        } finally {
-            lock.readLock().unlock();
-        }
-    }
-
-    /**
-     * 퀘스트 저장 (비동기)
-     */
-    public void save(QuestDefinition def) {
-        if (def == null || def.getId() == null) return;
-        quests.put(def.getId().toLowerCase(Locale.ROOT), def);
-        plugin.pool().execute(() -> {
-            storage.save(def);
-        });
-    }
-
-    /**
-     * 퀘스트 삭제
-     */
-    public boolean delete(String id) {
-        if (id == null) return false;
-        lock.writeLock().lock();
-        try {
-            QuestDefinition removed = quests.remove(id.toLowerCase(Locale.ROOT));
-            if (removed != null) {
-                storage.delete(id);
-                return true;
-            }
-            return false;
-        } catch (Throwable t) {
-            t.printStackTrace();
-            return false;
-        } finally {
-            lock.writeLock().unlock();
-        }
-    }
-
-    /**
-     * 모든 퀘스트 저장 (서버 종료 시 동기)
-     */
-    public void saveAllSync() {
-        lock.readLock().lock();
-        try {
-            for (QuestDefinition def : quests.values()) {
-                storage.save(def);
-            }
-        } finally {
-            lock.readLock().unlock();
-        }
-    }
-
-    /**
-     * 퀘스트 수
-     */
-    public int size() {
-        return quests.size();
-    }
-
-    /**
-     * 퀘스트 전체 목록 반환 (복사본)
-     */
-    public Collection<QuestDefinition> all() {
+    public List<QuestDefinition> all() {
         lock.readLock().lock();
         try {
             return new ArrayList<>(quests.values());
@@ -148,17 +92,160 @@ public final class QuestRepository {
     }
 
     /**
-     * 비동기 리로드 (TPS 안전)
+     * Create or replace a quest in memory, then schedule async save
      */
-    public void reload() {
-        plugin.pool().execute(this::loadAll);
+    public void putAndSave(QuestDefinition def) {
+        if (def == null) return;
+        lock.writeLock().lock();
+        try {
+            quests.put(def.getId().toLowerCase(Locale.ROOT), def);
+        } finally {
+            lock.writeLock().unlock();
+        }
+        save(def);
     }
 
     /**
-     * 퀘스트 존재 여부
+     * Fire and forget async save
+     */
+    public void save(QuestDefinition def) {
+        if (def == null) return;
+        ioPool.execute(() -> {
+            boolean ok = storage.save(def);
+            if (!ok) plugin.getLogger().warning("[QuestRepository] Failed to save quest: " + def.getId());
+        });
+    }
+
+    /**
+     * Save and return a future
+     */
+    public CompletableFuture<Boolean> saveAsync(QuestDefinition def) {
+        if (def == null) return CompletableFuture.completedFuture(false);
+        return CompletableFuture.supplyAsync(() -> storage.save(def), ioPool);
+    }
+
+    /**
+     * Delete a quest by id, both memory and storage
+     */
+    public boolean delete(String id) {
+        if (id == null) return false;
+        String key = id.toLowerCase(Locale.ROOT);
+        lock.writeLock().lock();
+        try {
+            quests.remove(key);
+        } finally {
+            lock.writeLock().unlock();
+        }
+        return storage.delete(id);
+    }
+
+    /**
+     * Reload a single quest from storage into memory
+     */
+    public boolean reload(String id) {
+        if (id == null) return false;
+        QuestDefinition loaded = storage.load(id);
+        if (loaded == null) return false;
+        lock.writeLock().lock();
+        try {
+            quests.put(loaded.getId().toLowerCase(Locale.ROOT), loaded);
+        } finally {
+            lock.writeLock().unlock();
+        }
+        return true;
+    }
+
+    /**
+     * Check existence
      */
     public boolean exists(String id) {
         if (id == null) return false;
-        return quests.containsKey(id.toLowerCase(Locale.ROOT));
+        lock.readLock().lock();
+        try {
+            return quests.containsKey(id.toLowerCase(Locale.ROOT));
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * Shutdown IO pool
+     * Call on plugin disable
+     */
+    public void shutdown() {
+        ioPool.shutdown();
+        try {
+            if (!ioPool.awaitTermination(3, TimeUnit.SECONDS)) {
+                ioPool.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            ioPool.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Utility to get or create default file adapter
+     */
+    public static QuestStorageAdapter defaultAdapter(File dataFolder) {
+        File folder = new File(dataFolder, "quests");
+        return new FileQuestStorageAdapter(folder);
+    }
+    /**
+     * Return all quest IDs (case-insensitive, sorted)
+     * Used for tab-completion and quick listing
+     */
+
+    public List<String> ids() {
+        lock.readLock().lock();
+        try {
+            List<String> list = new ArrayList<>(quests.keySet());
+            Collections.sort(list);
+            return list;
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * Find a quest by its display name (case-insensitive)
+     * Returns the first matching quest, or null if not found.
+     * Used by GUIs and commands that search by name.
+     */
+    public QuestDefinition findByName(String name) {
+        if (name == null || name.isEmpty()) return null;
+        lock.readLock().lock();
+        try {
+            String lower = name.toLowerCase(Locale.ROOT);
+            for (QuestDefinition def : quests.values()) {
+                String defName = def.getDisplayName().toLowerCase(Locale.ROOT);
+                if (defName.equals(lower)) return def;                 // 정확히 일치
+                if (defName.contains(lower)) return def;               // 부분 일치 허용
+            }
+            return null;
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /**
+     * Find all quests whose name contains the given keyword.
+     * Useful for search commands or GUIs.
+     */
+    public List<QuestDefinition> findAllByName(String keyword) {
+        if (keyword == null || keyword.isEmpty()) return Collections.emptyList();
+        List<QuestDefinition> result = new ArrayList<>();
+        lock.readLock().lock();
+        try {
+            String lower = keyword.toLowerCase(Locale.ROOT);
+            for (QuestDefinition def : quests.values()) {
+                if (def.getDisplayName().toLowerCase(Locale.ROOT).contains(lower)) {
+                    result.add(def);
+                }
+            }
+        } finally {
+            lock.readLock().unlock();
+        }
+        return result;
     }
 }

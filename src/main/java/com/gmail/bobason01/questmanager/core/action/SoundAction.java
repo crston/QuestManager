@@ -8,7 +8,14 @@ public class SoundAction extends Action {
     private final String sound;
     private final float volume;
     private final float pitch;
-    public SoundAction(String id, String sound, float volume, float pitch) { super(id); this.sound = sound; this.volume = volume; this.pitch = pitch; }
+
+    public SoundAction(String id, String sound, float volume, float pitch) {
+        super(id);
+        this.sound = sound;
+        this.volume = volume;
+        this.pitch = pitch;
+    }
+
     @Override
     public void execute(Player player) {
         try {
@@ -18,5 +25,9 @@ public class SoundAction extends Action {
             Bukkit.getLogger().warning("[QuestManager] Invalid sound: " + sound);
         }
     }
-    @Override public String toString() { return "SoundAction{sound='"+sound+"', volume="+volume+", pitch="+pitch+"}"; }
+
+    @Override
+    public String toString() {
+        return "SoundAction{sound='" + sound + "', volume=" + volume + ", pitch=" + pitch + "}";
+    }
 }

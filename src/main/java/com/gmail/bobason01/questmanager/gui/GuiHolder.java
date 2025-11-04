@@ -2,22 +2,43 @@ package com.gmail.bobason01.questmanager.gui;
 
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
-import org.jetbrains.annotations.NotNull;
 
-public final class GuiHolder implements InventoryHolder {
+public class GuiHolder implements InventoryHolder {
+    private final String type;
+    private Inventory inventory;
 
-    private final String id;
-
-    public GuiHolder(String id) {
-        this.id = id;
+    public GuiHolder(String type) {
+        if (type == null || type.isEmpty()) throw new IllegalArgumentException("type");
+        this.type = type;
     }
 
     public String id() {
-        return id;
+        return type;
+    }
+
+    public String getType() {
+        return type;
+    }
+
+    public boolean is(String s) {
+        return s != null && type.equalsIgnoreCase(s);
+    }
+
+    public void setInventory(Inventory inv) {
+        this.inventory = inv;
     }
 
     @Override
-    public @NotNull Inventory getInventory() {
-        return null; // Bukkit이 실제 인벤토리 관리함
+    public Inventory getInventory() {
+        return inventory;
+    }
+
+    public static GuiHolder of(InventoryHolder holder) {
+        return holder instanceof GuiHolder ? (GuiHolder) holder : null;
+    }
+
+    @Override
+    public String toString() {
+        return "GuiHolder{type='" + type + "'}";
     }
 }

@@ -6,20 +6,29 @@ public final class ComparisonCondition implements ConditionNode {
     private final String left;
     private final String operator;
     private final String right;
+
     public ComparisonCondition(String left, String operator, String right) {
         this.left = left;
         this.operator = operator.trim();
         this.right = right;
     }
+
     @Override
     public boolean evaluate(Player player, EvalContext ctx) {
         String leftVal = String.valueOf(ctx != null ? ctx.get(left) : left);
-        String rightVal = String.valueOf(ctx != null ? ctx.get(right) : right);
+        String rightVal = right; // 오른쪽은 상수값으로 취급
+
         if (leftVal == null || leftVal.equals("null")) leftVal = "";
         if (rightVal == null || rightVal.equals("null")) rightVal = "";
+
         double leftNum = 0, rightNum = 0;
         boolean numeric = false;
-        try { leftNum = Double.parseDouble(leftVal); rightNum = Double.parseDouble(rightVal); numeric = true; } catch (Exception ignored) {}
+        try {
+            leftNum = Double.parseDouble(leftVal);
+            rightNum = Double.parseDouble(rightVal);
+            numeric = true;
+        } catch (Exception ignored) {}
+
         String op = operator.toLowerCase();
         return switch (op) {
             case ">", "gt" -> numeric && leftNum > rightNum;

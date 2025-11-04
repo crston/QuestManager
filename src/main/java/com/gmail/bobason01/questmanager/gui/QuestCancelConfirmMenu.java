@@ -1,20 +1,22 @@
 package com.gmail.bobason01.questmanager.gui;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
-import com.gmail.bobason01.questmanager.core.quest.QuestProgress;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
+import org.bukkit.event.*;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.Locale;
-import java.util.UUID;
 
+/**
+ * QuestCancelConfirmMenu
+ * - 퀘스트 취소 확인 GUI
+ * - yes: 퀘스트 취소, no: 돌아가기
+ */
 public final class QuestCancelConfirmMenu implements Listener {
 
     private final QuestManagerPlugin plugin;
@@ -26,11 +28,13 @@ public final class QuestCancelConfirmMenu implements Listener {
 
     public void open(Player p, String questId) {
         String id = questId == null ? "" : questId.toLowerCase(Locale.ROOT);
-        Inventory inv = Bukkit.createInventory(new GuiHolder("CONFIRM_CANCEL:" + id), 27, "§c퀘스트 취소 확인 (" + id + ")");
+        Inventory inv = Bukkit.createInventory(new GuiHolder("CONFIRM_CANCEL:" + id), 27,
+                "§c퀘스트 취소 확인 (" + id + ")");
         fill(inv);
         inv.setItem(11, themed(Material.RED_CONCRETE, "§c예, 취소합니다"));
         inv.setItem(15, themed(Material.LIME_CONCRETE, "§a아니오, 돌아가기"));
         p.openInventory(inv);
+        plugin.sound().play(p, "open");
     }
 
     @EventHandler
@@ -40,18 +44,12 @@ public final class QuestCancelConfirmMenu implements Listener {
         String id = holder.id();
         if (id == null || !id.startsWith("CONFIRM_CANCEL")) return;
         e.setCancelled(true);
-        int slot = e.getSlot();
+
+        int slot = e.getRawSlot();
         String questId = extract(id);
+
         if (slot == 11) {
-            UUID u = p.getUniqueId();
-            QuestProgress qp = plugin.core().getProgress(p, questId);
-            if (qp != null) {
-                qp.setActive(false);
-                qp.setCompleted(false);
-                qp.setFailed(false);
-                qp.setProgress(0);
-                plugin.core().saveProgress(u);
-            }
+            plugin.core().cancelQuest(p, questId);
             Bukkit.getScheduler().runTask(plugin, () -> plugin.gui().openMain(p));
             return;
         }

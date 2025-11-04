@@ -1,175 +1,226 @@
 package com.gmail.bobason01.questmanager.gui;
 
 import com.gmail.bobason01.questmanager.QuestManagerPlugin;
+import com.gmail.bobason01.questmanager.gui.stageedit.*;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * GuiManager
+ * - 모든 GUI 서브시스템의 중앙 허브
+ * - 하위 GUI 접근, 세션, 정렬 상태, 공용 아이콘 관리
+ * - 200인 서버 기준 TPS 저하 없는 캐시 기반 설계
+ */
 public final class GuiManager {
 
     private final QuestManagerPlugin plugin;
 
+    // 세션
+    private final Map<UUID, Map<String, Object>> session = new ConcurrentHashMap<>();
+    // 정렬 상태
+    private final Map<UUID, Boolean> sortAscending = new ConcurrentHashMap<>();
+    // 정적 아이콘
+    private final Map<String, ItemStack> staticItems = new ConcurrentHashMap<>();
+
+    // 서브 GUI들
+    private final ConfirmMenu confirm;
+    private final ChatInputManager chat;
     private final QuestListMenu listMenu;
     private final QuestEditMenu editMenu;
-    private final StageEditMenu stageMenu;
-    private final StageEventMenu eventMenu;
-    private final LeaderboardMenu leaderMenu;
-    private final ConfirmMenu confirmMenu;
-
-    private final Map<UUID, GuiSession> sessions = new ConcurrentHashMap<>();
+    private final AvailableQuestMenu availableMenu;
+    private final LeaderboardMenu leaderboardMenu;
+    private final QuestDetailMenu questDetailMenu;
+    private final QuestCancelConfirmMenu cancelConfirmMenu;
+    private final QuestRewardMenu questRewardMenu;
+    private final StageEditMenu stageEditMenu;
+    private final StageEventSelectorMenu eventSelectorMenu;
+    private final CustomEventMenu customEventMenu;
+    private final StageRewardsMenu stageRewardsMenu;
+    private final StageConditionsMenu stageConditionsMenu;
+    private final StageConditionStartMenu condStartMenu;
+    private final StageConditionSuccessMenu condSuccessMenu;
+    private final StageConditionFailMenu condFailMenu;
 
     public GuiManager(QuestManagerPlugin plugin) {
         this.plugin = plugin;
+
+        this.confirm = new ConfirmMenu(plugin);
+        this.chat = ChatInputManager.getInstance();
         this.listMenu = new QuestListMenu(plugin);
         this.editMenu = new QuestEditMenu(plugin);
-        this.stageMenu = new StageEditMenu(plugin);
-        this.eventMenu = new StageEventMenu(plugin);
-        this.leaderMenu = new LeaderboardMenu(plugin);
-        this.confirmMenu = new ConfirmMenu(plugin);
+        this.availableMenu = new AvailableQuestMenu(plugin);
+        this.leaderboardMenu = new LeaderboardMenu(plugin);
+        this.questDetailMenu = new QuestDetailMenu(plugin);
+        this.cancelConfirmMenu = new QuestCancelConfirmMenu(plugin);
+        this.questRewardMenu = new QuestRewardMenu(plugin);
+        this.stageEditMenu = new StageEditMenu(plugin);
+        this.eventSelectorMenu = new StageEventSelectorMenu(plugin);
+        this.customEventMenu = new CustomEventMenu(plugin);
+        this.stageRewardsMenu = new StageRewardsMenu(plugin);
+        this.stageConditionsMenu = new StageConditionsMenu(plugin, (player, questId, stageId, start, success, fail) -> {
+            // 조건 저장 콜백
+            plugin.repo().saveAsync(plugin.repo().get(questId));
+        });
+        this.condStartMenu = new StageConditionStartMenu(plugin);
+        this.condSuccessMenu = new StageConditionSuccessMenu(plugin);
+        this.condFailMenu = new StageConditionFailMenu(plugin);
+
+        preloadStaticItems();
     }
 
+    // region === Accessors ===
+    public QuestManagerPlugin plugin() { return plugin; }
+    public ConfirmMenu confirm() { return confirm; }
+    public ChatInputManager chat() { return chat; }
     public QuestListMenu list() { return listMenu; }
     public QuestEditMenu edit() { return editMenu; }
-    public StageEditMenu stage() { return stageMenu; }
-    public StageEventMenu event() { return eventMenu; }
-    public LeaderboardMenu leaders() { return leaderMenu; }
-    public ConfirmMenu confirm() { return confirmMenu; }
+    public AvailableQuestMenu available() { return availableMenu; }
+    public LeaderboardMenu leaderboard() { return leaderboardMenu; }
+    public QuestDetailMenu questDetail() { return questDetailMenu; }
+    public QuestCancelConfirmMenu cancelConfirm() { return cancelConfirmMenu; }
+    public QuestRewardMenu reward() { return questRewardMenu; }
+    public StageEditMenu stage() { return stageEditMenu; }
+    public StageEventSelectorMenu eventSelector() { return eventSelectorMenu; }
+    public CustomEventMenu customEvent() { return customEventMenu; }
+    public StageRewardsMenu stageRewards() { return stageRewardsMenu; }
+    public StageConditionsMenu stageConditions() { return stageConditionsMenu; }
+    public StageConditionStartMenu condStart() { return condStartMenu; }
+    public StageConditionSuccessMenu condSuccess() { return condSuccessMenu; }
+    public StageConditionFailMenu condFail() { return condFailMenu; }
+    // endregion
 
-    // 메인 퀘스트 목록 GUI 열기
-    public void openMain(Player p) {
-        GuiSession s = session(p);
-        openMain(p, s.page, s.query, s.asc);
+    // region === 세션 관리 ===
+    public void putSession(Player p, String key, Object value) {
+        session.computeIfAbsent(p.getUniqueId(), k -> new ConcurrentHashMap<>()).put(key, value);
     }
 
-    public void openMain(Player p, int page, String query, boolean asc) {
-        GuiSession s = session(p);
-        s.page = Math.max(0, page);
-        s.query = query;
-        s.asc = asc;
-        runSync(() -> listMenu.open(p, s.page));
+    public Object getSession(Player p, String key) {
+        Map<String, Object> map = session.get(p.getUniqueId());
+        return map == null ? null : map.get(key);
     }
-
-    // 리더보드 열기
-    public void openLeaderboard(Player p) {
-        GuiSession s = session(p);
-        openLeaderboard(p, s.leaderPage, s.leaderQuery, s.leaderAsc);
-    }
-
-    public void openLeaderboard(Player p, int page, String query, boolean asc) {
-        GuiSession s = session(p);
-        s.leaderPage = Math.max(0, page);
-        s.leaderQuery = query;
-        s.leaderAsc = asc;
-        runSync(() -> leaderMenu.open(p, s.leaderPage, true));
-    }
-
-    // 메인 검색
-    public void promptSearchMain(Player p) {
-        plugin.chat().await(p, "§e검색할 퀘스트 이름을 입력하세요:", input -> {
-            GuiSession s = session(p);
-            s.query = input == null ? "" : input.trim();
-            openMain(p, 0, s.query, s.asc);
-        });
-    }
-
-    // 리더보드 검색
-    public void promptSearchLeader(Player p) {
-        plugin.chat().await(p, "§e검색할 플레이어 이름을 입력하세요:", input -> {
-            GuiSession s = session(p);
-            s.leaderQuery = input == null ? "" : input.trim();
-            openLeaderboard(p, 0, s.leaderQuery, s.leaderAsc);
-        });
-    }
-
-    // 메인 정렬 토글
-    public void toggleSort(Player p) {
-        GuiSession s = session(p);
-        s.asc = !s.asc;
-        plugin.sound().play(p, "click_toggle");
-        openMain(p, s.page, s.query, s.asc);
-    }
-
-    // 리더보드 정렬 토글
-    public void toggleLeaderSort(Player p) {
-        GuiSession s = session(p);
-        s.leaderAsc = !s.leaderAsc;
-        plugin.sound().play(p, "click_toggle");
-        openLeaderboard(p, s.leaderPage, s.leaderQuery, s.leaderAsc);
-    }
-
-    public int pageOf(Player p) { return session(p).page; }
-    public String queryOf(Player p) { return session(p).query; }
-    public boolean ascOf(Player p) { return session(p).asc; }
-    public int leaderPageOf(Player p) { return session(p).leaderPage; }
-    public String leaderQueryOf(Player p) { return session(p).leaderQuery; }
-    public boolean leaderAscOf(Player p) { return session(p).leaderAsc; }
 
     public void removeSession(Player p) {
-        if (p != null) sessions.remove(p.getUniqueId());
+        session.remove(p.getUniqueId());
     }
 
-    public boolean isKeySlot(String menu, String key, int slot) {
-        return switch (menu) {
-            case "MAIN" -> switch (key) {
-                case "sort" -> slot == 10;
-                case "search" -> slot == 12;
-                case "leaderboard" -> slot == 14;
-                case "prev-page" -> slot == 45;
-                case "next-page" -> slot == 53;
-                default -> false;
-            };
-            case "LEADER" -> switch (key) {
-                case "back" -> slot == 49;
-                case "sort" -> slot == 10;
-                case "search" -> slot == 12;
-                case "prev-page" -> slot == 45;
-                case "next-page" -> slot == 53;
-                default -> false;
-            };
-            default -> false;
-        };
+    public String getSessionString(Player p, String key) {
+        Object o = getSession(p, key);
+        return o instanceof String ? (String) o : null;
+    }
+    // endregion
+
+    // region === 정렬 상태 ===
+    public boolean getSortState(Player p) {
+        return sortAscending.getOrDefault(p.getUniqueId(), Boolean.TRUE);
     }
 
-    private void runSync(Runnable task) {
-        if (Bukkit.isPrimaryThread()) task.run();
-        else Bukkit.getScheduler().runTask(plugin, task);
+    public void toggleSortState(Player p) {
+        sortAscending.merge(p.getUniqueId(), Boolean.TRUE, (oldV, one) -> oldV == null ? Boolean.TRUE : !oldV);
+    }
+    // endregion
+
+    // region === 정적 아이템 ===
+    public ItemStack getStatic(String key) {
+        ItemStack it = staticItems.get(key);
+        return it == null ? null : it.clone();
     }
 
-    public ItemStack staticItem(String name) {
-        return switch (name.toLowerCase()) {
-            case "back" -> themed(Material.ARROW, "§eBack");
-            case "next" -> themed(Material.ARROW, "§aNext Page");
-            case "prev" -> themed(Material.ARROW, "§aPrev Page");
-            case "sort" -> themed(Material.COMPARATOR, "§bSort");
-            case "search" -> themed(Material.OAK_SIGN, "§bSearch");
-            case "leaderboard" -> themed(Material.NETHER_STAR, "§eLeaderboard");
-            default -> new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        };
+    public ItemStack staticItem(String id) {
+        return getStatic("control." + id.toLowerCase(Locale.ROOT));
     }
 
-    private ItemStack themed(Material mat, String name) {
-        ItemStack i = new ItemStack(mat);
-        var meta = i.getItemMeta();
-        meta.setDisplayName(name);
-        i.setItemMeta(meta);
-        return i;
+    private void preloadStaticItems() {
+        staticItems.put("decor.disabled", name(icon(Material.GRAY_STAINED_GLASS_PANE), " "));
+        staticItems.put("decor.enabled", name(icon(Material.LIGHT_BLUE_STAINED_GLASS_PANE), " "));
+        staticItems.put("control.prev", name(icon(Material.ARROW), "§f< Prev"));
+        staticItems.put("control.next", name(icon(Material.ARROW), "§fNext >"));
+        staticItems.put("control.back", name(icon(Material.BARRIER), "§cBack"));
+        staticItems.put("control.search", name(icon(Material.COMPASS), "§fSearch"));
+        staticItems.put("control.sort", name(icon(Material.HOPPER), "§fSort"));
+        staticItems.put("control.confirm", name(icon(Material.LIME_CONCRETE), "§aConfirm"));
+    }
+    // endregion
+
+    // region === GUI 유틸 ===
+    public ItemStack icon(Material mat) { return new ItemStack(mat); }
+
+    public ItemStack icon(Material mat, String name, List<String> lore) {
+        ItemStack it = new ItemStack(mat);
+        ItemMeta im = it.getItemMeta();
+        if (name != null) im.setDisplayName(name);
+        if (lore != null) im.setLore(lore);
+        it.setItemMeta(im);
+        return it;
     }
 
-    private GuiSession session(Player p) {
-        return sessions.computeIfAbsent(p.getUniqueId(), k -> new GuiSession());
+    public ItemStack name(ItemStack it, String name) {
+        if (it == null) return null;
+        ItemMeta im = it.getItemMeta();
+        if (im != null) {
+            im.setDisplayName(name);
+            it.setItemMeta(im);
+        }
+        return it;
     }
 
-    private static final class GuiSession {
-        int page = 0;
-        String query = null;
-        boolean asc = true;
-        int leaderPage = 0;
-        String leaderQuery = null;
-        boolean leaderAsc = true;
+    public void fill(Inventory inv, ItemStack filler) {
+        if (inv == null || filler == null) return;
+        for (int i = 0; i < inv.getSize(); i++) {
+            ItemStack cur = inv.getItem(i);
+            if (cur == null || cur.getType().isAir()) inv.setItem(i, filler.clone());
+        }
     }
+
+    public void sound(Player p, String key) {
+        try { plugin.sound().play(p, key); } catch (Throwable ignored) {}
+    }
+
+    public ItemStack glass(Material mat) {
+        ItemStack it = new ItemStack(mat);
+        ItemMeta im = it.getItemMeta();
+        im.setDisplayName(" ");
+        it.setItemMeta(im);
+        return it;
+    }
+
+    public ItemStack glass(boolean gray) {
+        ItemStack it = new ItemStack(gray ? Material.GRAY_STAINED_GLASS_PANE : Material.BLACK_STAINED_GLASS_PANE);
+        ItemMeta im = it.getItemMeta();
+        im.setDisplayName(" ");
+        it.setItemMeta(im);
+        return it;
+    }
+    // endregion
+
+    // region === GUI 공용 기능 ===
+    /** 메인 GUI 열기 */
+    public void openMain(Player p) {
+        if (p == null) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            try {
+                plugin.gui().list().open(p, 1);
+            } catch (Throwable t) {
+                p.sendMessage("§c메인 GUI를 여는 중 오류: " + t.getMessage());
+            }
+        });
+    }
+
+    /** 문자열 리스트에서 검색어 필터링 (이벤트/퀘스트 검색 등) */
+    public List<String> searchEvents(List<String> all, String query) {
+        if (query == null || query.isBlank()) return all;
+        String lower = query.toLowerCase(Locale.ROOT);
+        List<String> result = new ArrayList<>();
+        for (String s : all) {
+            if (s.toLowerCase(Locale.ROOT).contains(lower)) result.add(s);
+        }
+        return result;
+    }
+    // endregion
 }

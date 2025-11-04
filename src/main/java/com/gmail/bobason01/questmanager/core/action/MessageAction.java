@@ -7,7 +7,13 @@ import org.bukkit.entity.Player;
 public class MessageAction extends Action {
     private final String message;
     private final String type;
-    public MessageAction(String id, String message, String type) { super(id); this.message = message; this.type = type; }
+
+    public MessageAction(String id, String message, String type) {
+        super(id);
+        this.message = message;
+        this.type = type;
+    }
+
     @Override
     public void execute(Player player) {
         String msg = message.replace("%player_name%", player.getName());
@@ -18,5 +24,9 @@ public class MessageAction extends Action {
             default -> player.sendMessage(msg);
         }
     }
-    @Override public String toString() { return "MessageAction{message='"+message+"', type='"+type+"'}"; }
+
+    @Override
+    public String toString() {
+        return "MessageAction{message='" + message + "', type='" + type + "'}";
+    }
 }
